@@ -22,6 +22,7 @@ import 'package:hayami_apps/outbound_pick.dart';
 import 'package:hayami_apps/po_direct_list.dart';
 import 'package:hayami_apps/splash_screen.dart';
 import 'package:hayami_apps/move_stock_location.dart';
+import 'package:hayami_apps/check_stock_sku.dart';
 import 'package:http/http.dart' as http;
 import 'db_helper.dart';
 import 'inbound_todo_list.dart';
@@ -30,6 +31,8 @@ import 'stock.dart';
 import 'delivery_status_list.dart';
 import 'outbound_todo_list.dart';
 import 'outbound_pick_todo_list.dart';
+import 'package:hayami_apps/opname_list.dart';
+import 'package:hayami_apps/opname_add.dart';
 import 'package:flutter/services.dart';
 
 void main() {
@@ -45,22 +48,29 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'Hayami Apps',
       theme: ThemeData(
-          appBarTheme: const AppBarTheme(
-        backgroundColor: Colors.blue,
-        shadowColor: Colors.transparent,
-        elevation: 0.0,
-        centerTitle: true,
-        scrolledUnderElevation: 10.0,
-        toolbarHeight: 50.0,
-        titleTextStyle: TextStyle(
-            color: Colors.white, fontSize: 20.0, fontWeight: FontWeight.normal),
-        // round corners
-        // shape: RoundedRectangleBorder(
-        //   borderRadius: BorderRadius.only(bottomLeft: Radius.circular(20), bottomRight: Radius.circular(20)),
-        // ),
-        // icons button theme
-        actionsIconTheme: IconThemeData(color: Colors.white, size: 16.0),
-      )),
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF73461A),
+          primary: const Color(0xFF73461A),
+          secondary: const Color(0xFFCA9B68),
+          surface: const Color(0xFFFFFDF9),
+        ),
+        scaffoldBackgroundColor: const Color(0xFFFAF3EB),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFF73461A),
+          shadowColor: Colors.transparent,
+          elevation: 0.0,
+          centerTitle: true,
+          toolbarHeight: 56.0,
+          iconTheme: IconThemeData(color: Colors.white),
+          titleTextStyle: TextStyle(
+            color: Colors.white,
+            fontSize: 20.0,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 0.5,
+          ),
+          actionsIconTheme: IconThemeData(color: Colors.white, size: 22.0),
+        ),
+      ),
       // home: const MyHomePage(title: 'Inbound To Do List'),
       home: SplashScreen(),
       routes: {
@@ -87,6 +97,9 @@ class MyApp extends StatelessWidget {
         '/expense_type_add': (context) => ExpenseTypeAdd(),
         '/po_direct': (context) => PoDirect(),
         '/add_po_direct': (context) => AddPo(),
+        '/opname_list': (context) => const OpnameList(),
+        '/opname_add': (context) => const OpnameAdd(),
+        '/check_stock_sku': (context) => const CheckStockSku(),
         // '/test_sqlite': (context) => DataPage(),
       },
     );

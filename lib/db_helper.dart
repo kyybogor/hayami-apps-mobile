@@ -85,10 +85,33 @@ class DBHelper {
         .query(table, where: 'no_outbound = ?', whereArgs: [no_outbound]);
   }
 
+  Map<String, dynamic> parseBarcode(String barcode) {
+    String cleanBarcode = barcode.replaceAll(RegExp(r'[^\d]'), '').trim();
+    if (cleanBarcode.isEmpty) {
+      return {'code': barcode, 'qty': 1.0};
+    }
+    String code;
+    double qty;
+    if (cleanBarcode.length >= 8) {
+      code = cleanBarcode.substring(0, cleanBarcode.length - 2);
+      double parsedQty = double.tryParse(cleanBarcode.substring(cleanBarcode.length - 2)) ?? 1.0;
+      qty = parsedQty > 0 ? parsedQty : 1.0;
+    } else if (cleanBarcode.length == 7) {
+      code = cleanBarcode.substring(0, 6);
+      double parsedQty = double.tryParse(cleanBarcode.substring(6)) ?? 1.0;
+      qty = parsedQty > 0 ? parsedQty : 1.0;
+    } else {
+      code = cleanBarcode;
+      qty = 1.0;
+    }
+    return {'code': code, 'qty': qty};
+  }
+
   Future<List<Map<String, dynamic>>> getDataCheck(
       String table, String no_outbound, String barcode) async {
     final db = await database;
-    String code = barcode.substring(0, barcode.length - 2);
+    final parsed = parseBarcode(barcode);
+    String code = parsed['code'];
     return await db.query(table,
         where: 'no_outbound = ? AND barcode LIKE ?',
         whereArgs: [no_outbound, '%$code%']);
@@ -106,55 +129,49 @@ class DBHelper {
       String qty_check_time) async {
     final db = await database;
 
-    String code = barcode.substring(0, barcode.length - 2);
+    String cleanBarcode = barcode.replaceAll(RegExp(r'[^\d]'), '').trim();
+    if (cleanBarcode.isEmpty) return;
 
-    double get_lusin_code =
-        double.parse(barcode.substring(barcode.length - 2)) / 12;
+    final parsed = parseBarcode(cleanBarcode);
+    String code = parsed['code'];
+    double get_pcs_code = parsed['qty'];
 
-    // Mendapatkan qty saat ini
     List<Map<String, dynamic>> result = await db.query(
       table,
-      columns: ['qty', 'qty_check'],
-      where: 'no_outbound = ? AND barcode = ?',
-      whereArgs: [no_outbound, code],
+      columns: ['qty', 'qty_check', 'barcode'],
+      where: 'no_outbound = ? AND (barcode = ? OR barcode LIKE ? OR ? LIKE "%" || barcode || "%")',
+      whereArgs: [no_outbound, code, '%$code%', cleanBarcode],
     );
 
-    // if(result.first['barcode'] != barcode){
-    //     print("sku tidak sesuai!");
-    //     throw Exception('SKU tidak sesuai!.');
-    // }
-
     if (result.isNotEmpty) {
-      double currentQty = double.parse(result.first['qty']);
-      double currentQtyCheck = double.parse(result.first['qty_check']);
-      double newQty = currentQtyCheck + get_lusin_code;
+      double currentQty = double.tryParse(result.first['qty'].toString()) ?? 0.0;
+      double currentQtyCheck = double.tryParse(result.first['qty_check'].toString()) ?? 0.0;
+      if (currentQtyCheck < 0) currentQtyCheck = 0.0;
 
-      // print("qty_check : $currentQtyCheck");
-      // print("qty_scan : $newQty");
+      double newQty = currentQtyCheck + get_pcs_code;
+
+      print("DEBUG SCAN -> Scanned: '$cleanBarcode', Code: '$code', Adding PCS: +$get_pcs_code, Current QtyCheck: $currentQtyCheck, Target NewQty: $newQty, Max Qty: $currentQty");
 
       if (newQty > currentQty) {
-        print("qty melebihi!");
+        print("qty melebihi! newQty: $newQty, currentQty: $currentQty");
         throw Exception('Qty sudah melebihi!');
       } else {
-        print("qty masih bisa ditambah");
-        // Melakukan update
+        print("qty bertambah +$get_pcs_code, total baru: $newQty");
+        String matchedBarcode = result.first['barcode']?.toString() ?? code;
         await db.update(
           table,
           {
-            'qty_check': newQty.toStringAsFixed(2),
+            'qty_check': (newQty % 1 == 0) ? newQty.toInt().toString() : newQty.toStringAsFixed(2),
             'qty_check_time': qty_check_time
           },
           where: 'no_outbound = ? AND barcode = ?',
-          whereArgs: [no_outbound, code],
+          whereArgs: [no_outbound, matchedBarcode],
         );
       }
     } else {
-      print("barcode scan else : " + barcode);
+      print("barcode scan else : " + cleanBarcode);
       throw Exception('SKU ini tidak ada di Outbound ini!');
     }
-
-    // return await db.update(table, {'qty_check': get_lusin_code},
-    //     where: 'no_outbound = ?', whereArgs: [no_outbound]);
   }
 
   Future<int> deleteData(String table, String id) async {
@@ -188,7 +205,8 @@ class DBHelper {
   Future<bool> dataExistsSku(String table, String barcode) async {
     final db = await database;
 
-    String code = barcode.substring(0, barcode.length - 2);
+    final parsed = parseBarcode(barcode);
+    String code = parsed['code'];
 
     print("barcode sku insert : " + code);
 
@@ -220,7 +238,9 @@ class DBHelper {
       String table, String barcode) async {
     final db = await database;
 
-    String code = barcode.substring(0, barcode.length - 2);
+    final parsed = parseBarcode(barcode);
+    String code = parsed['code'];
+    double get_pcs_code = parsed['qty'];
 
     print("barcode sku update : " + code);
 
@@ -232,17 +252,18 @@ class DBHelper {
       whereArgs: [code],
     );
 
-    double get_lusin_code =
-        double.parse(barcode.substring(barcode.length - 2)) / 12;
-
-    double qty_order_update = double.parse(result.first['qty_order']) + get_lusin_code;
+    double qty_order_update = double.parse(result.first['qty_order']) + get_pcs_code;
 
     if(qty_order_update > double.parse(result.first['qty_available'])){
       print("qty order melebihi qty available");
       throw Exception('Qty order melebihi qty available!');
     }
 
-    return await db.update(table, {'qty_order': qty_order_update.toStringAsFixed(1)},
+    String qtyStr = (qty_order_update % 1 == 0)
+        ? qty_order_update.toInt().toString()
+        : qty_order_update.toString();
+
+    return await db.update(table, {'qty_order': qtyStr},
         where: 'barcode = ?', whereArgs: [code]);
   }
 

@@ -25,7 +25,7 @@
 //   TextEditingController barcode_rak = TextEditingController();
 
 //   Future _ubah() async{
-//     var url = 'https://hayami.id/apps/erp/api-hayami-dev/edit_product.php';
+//     var url = 'https://hayami.id/apps/erp/api-hayami/edit_product.php';
 //     final response =
 //           await http.post(Uri.parse(url),
 //           body:{
@@ -230,7 +230,7 @@ import 'package:http/http.dart' as http;
 import 'main.dart';
 import 'inbound_todo_list.dart';
 import 'detail_inbound.dart';
-import 'package:flutter_barcode_scanner/flutter_barcode_scanner.dart';
+import 'package:flutter_barcode_scanner_plus/flutter_barcode_scanner_plus.dart';
 
 class EditProductOutbound extends StatefulWidget {
   final Map ListData;
@@ -315,8 +315,8 @@ class _EditProductOutboundState extends State<EditProductOutbound> {
     });
 
     final uri = Uri.http(
-        'hayami.id',
-        '/apps/erp/api-hayami-dev/get_results_barcode.php',
+        'hayami.id/apps/erp',
+        '/api-hayami/get_results_barcode.php',
         {"code": code, "sku": widget.ListData['sku']});
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
@@ -331,8 +331,8 @@ class _EditProductOutboundState extends State<EditProductOutbound> {
 
   void _onTextChanged(String code) async {
     final uri = Uri.http(
-        'hayami.id',
-        '/apps/erp/api-hayami-dev/get_results_barcode.php',
+        'hayami.id/apps/erp',
+        '/api-hayami/get_results_barcode.php',
         {"code": code, "sku": widget.ListData['sku']});
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
@@ -349,7 +349,7 @@ class _EditProductOutboundState extends State<EditProductOutbound> {
 
   // Future getresultbarcode() async {
 
-  //   final uri = Uri.http('hayami.id', '/apps/erp/api-hayami-dev/get_results_barcode.php', {"code" : code} );
+  //   final uri = Uri.http('hayami.id/apps/erp', '/api-hayami/get_results_barcode.php', {"code" : code} );
   //   final response = await http.get(uri,headers: {"Access-Control-Allow-Origin": "*"});
 
   //   if (response.statusCode == 200) {
@@ -374,7 +374,7 @@ class _EditProductOutboundState extends State<EditProductOutbound> {
 
     final respone = await http.post(
         Uri.parse(
-            "https://hayami.id/apps/erp/api-hayami-dev/edit_product_outbound.php"),
+            "https://hayami.id/apps/erp/api-hayami/edit_product_outbound.php"),
         body: {
           'no_outbound': no_outbound.text,
           'tgl': tgl.text,

@@ -37,7 +37,7 @@ class _DetailExpenseState extends State<DetailExpense> {
 
   Future<void> _fetchKendaraan() async {
     final response = await http.get(Uri.parse(
-        'https://hayami.id/apps/erp/api-hayami-dev/get_kendaraan.php'));
+        'https://hayami.id/apps/erp/api-hayami/get_kendaraan.php'));
 
     if (response.statusCode == 200) {
       List<dynamic> data = json.decode(response.body);
@@ -80,7 +80,7 @@ class _DetailExpenseState extends State<DetailExpense> {
   String get_duit_kas = '';
 
   Future getDriver() async {
-    final uri = Uri.http('hayami.id', '/apps/erp/api-hayami-dev/get_driver.php',
+    final uri = Uri.http('hayami.id/apps/erp', '/api-hayami/get_driver.php',
         {"id_supir": id_supir});
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
@@ -98,7 +98,7 @@ class _DetailExpenseState extends State<DetailExpense> {
     });
 
     final uri =
-        Uri.parse('https://hayami.id/apps/erp/api-hayami-dev/add_expense.php');
+        Uri.parse('https://hayami.id/apps/erp/api-hayami/add_expense.php');
 
     var request = http.MultipartRequest('POST', uri);
 

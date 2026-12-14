@@ -1,19 +1,9 @@
 import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/widgets.dart';
-import 'package:hayami_apps/add_expense_bensin.dart';
-import 'package:hayami_apps/detail_expense.dart';
+import 'package:hayami_apps/add_po.dart';
+import 'package:hayami_apps/login_screen.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
-import 'main.dart';
-import 'edit_product.dart';
-import 'inbound_todo_list.dart';
-import 'outbound_todo_list.dart';
-import 'detail_inbound.dart';
-import 'detail_outbound.dart';
-import 'edit_delivery.dart';
-import 'package:flutter_barcode_scanner/flutter_barcode_scanner.dart';
 
 class PoDirect extends StatefulWidget {
   const PoDirect({super.key});
@@ -23,12 +13,14 @@ class PoDirect extends StatefulWidget {
 }
 
 class _PoDirectState extends State<PoDirect> {
-  int _selectedTab = 0;
-  int myIndex = 1;
-
   List<Map<String, dynamic>> _allData = [];
   List<Map<String, dynamic>> _filteredData = [];
-  // String _filter = '';
+  List<Map<String, dynamic>> _data = [];
+
+  bool _isLoading = true;
+  bool _hasError = false;
+  String _errorMessage = '';
+
   String _customerFilter = '';
   String _noPoFilter = '';
   String _dateFilter = '';
@@ -36,9 +28,18 @@ class _PoDirectState extends State<PoDirect> {
   String? _id_user, _grup, _id_supir;
 
   bool _ascending = true;
-  int _sortColumnIndex = 0; // Column index of 'date' column
+  int _sortColumnIndex = 0;
 
-  TextEditingController _filterDate = TextEditingController();
+  final TextEditingController _filterDate = TextEditingController();
+  final TextEditingController _noPoController = TextEditingController();
+  final TextEditingController _customerController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserData();
+    fetchData();
+  }
 
   Future<void> _loadUserData() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -54,113 +55,76 @@ class _PoDirectState extends State<PoDirect> {
     return prefs.getString('id_supir');
   }
 
-  _changeTab(int index) {
-    setState(() {
-      _selectedTab = index;
-    });
-  }
-
-  List<Map<String, dynamic>> _data = [];
-
   Future<void> fetchData() async {
-    String? idSupir = await getIdSupir();
+    setState(() {
+      _isLoading = true;
+      _hasError = false;
+      _errorMessage = '';
+    });
 
-    // var url = 'https://hayami.id/apps/erp/api-hayami-dev/get_outbound.php';
-    // var url = 'https://hayami.id/apps/erp/api-hayami-dev/get_expense.php';
-    final uri =
-        Uri.http('hayami.id', '/apps/erp/api-hayami-dev/get_po_direct.php');
-    final response =
-        await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
+    try {
+      final uri = Uri.parse('https://hayami.id/apps/erp/api-hayami/get_po_direct.php');
+      final response = await http
+          .get(uri, headers: {"Access-Control-Allow-Origin": "*"})
+          .timeout(const Duration(seconds: 10));
 
-    // var response = await http.get(Uri.parse(url));
-    if (response.statusCode == 200) {
-      List<dynamic> data = json.decode(response.body);
-      List<Map<String, dynamic>> fetchedData = [];
+      if (response.statusCode == 200) {
+        List<dynamic> data = json.decode(response.body);
+        List<Map<String, dynamic>> fetchedData = [];
 
-      for (var item in data) {
-        fetchedData.add({
-          'dibuat_tgl': item['dibuat_tgl'],
-          'id_po1': item['id_po1'],
-          'id_cust': item['id_cust'],
+        for (var item in data) {
+          fetchedData.add({
+            'dibuat_tgl': item['dibuat_tgl'] ?? '',
+            'id_po1': item['id_po1'] ?? '',
+            'id_cust': item['id_cust'] ?? '',
+          });
+        }
+
+        setState(() {
+          _allData = data.map((item) => item as Map<String, dynamic>).toList();
+          _filteredData = _allData;
+          _data = fetchedData;
+          _isLoading = false;
+        });
+      } else {
+        setState(() {
+          _hasError = true;
+          _errorMessage = 'Gagal memuat data (Status ${response.statusCode})';
+          _isLoading = false;
         });
       }
-
+    } catch (e) {
       setState(() {
-        _allData = data.map((item) => item as Map<String, dynamic>).toList();
-        _filteredData = _allData;
-        _data = fetchedData;
+        _hasError = true;
+        _errorMessage = 'Koneksi Gagal: Silakan periksa jaringan / server.';
+        _isLoading = false;
       });
-    } else {
-      throw Exception('Failed to load data');
     }
-    // return json.decode(response.body);
-    // if (response.statusCode == 200) {
-    //   setState(() {
-    //     _loading = false;
-    //   });
-    //   return json.decode(response.body);
-    // }
   }
 
-  @override
-  void initState() {
-    setState(() {});
-    _loadUserData();
-    fetchData();
-    super.initState();
-  }
-
-  String code = "";
-  String getcode = "";
-
-  Future scanbarcode() async {
-    getcode = await FlutterBarcodeScanner.scanBarcode(
-        "#009922", "CANCEL", true, ScanMode.DEFAULT);
-    setState(() {
-      code = getcode;
-    });
-  }
-
-  Future getExpense() async {
-    // var url = 'https://hayami.id/apps/erp/api-hayami-dev/get_delivery_status.php';
-    // var response = await http.get(Uri.parse(url));
-
-    final uri =
-        Uri.http('hayami.id', '/apps/erp/api-hayami-dev/get_expense.php');
-    final response =
-        await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
-
-    return json.decode(response.body);
-  }
-
-  void _logout(BuildContext context) {
-    // Implementasikan logika logout Anda di sini, misalnya membersihkan sesi
-    // Anda mungkin ingin menghapus token atau status pengguna dari penyimpanan lokal
-    // Setelah itu, navigasikan pengguna kembali ke layar login
-
-    Navigator.pushReplacementNamed(context, '/login_screen');
+  void _logout(BuildContext context) async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+    if (context.mounted) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => LoginScreen()),
+      );
+    }
   }
 
   void _filterData() {
     setState(() {
-      // _filter = query;
       _filteredData = _allData.where((item) {
-        print(item);
-        return item['id_cust']
-                .toLowerCase()
-                .contains(_customerFilter.toLowerCase()) &&
-            item['id_po1'].toLowerCase().contains(_noPoFilter.toLowerCase()) &&
-            item['tgl'].toLowerCase().contains(_dateFilter.toLowerCase());
+        final cust = item['id_cust']?.toString().toLowerCase() ?? '';
+        final po = item['id_po1']?.toString().toLowerCase() ?? '';
+        final tgl = (item['tgl'] ?? item['dibuat_tgl'])?.toString().toLowerCase() ?? '';
+
+        return cust.contains(_customerFilter.toLowerCase()) &&
+            po.contains(_noPoFilter.toLowerCase()) &&
+            tgl.contains(_dateFilter.toLowerCase());
       }).toList();
     });
-  }
-
-  String? _selectedOption;
-
-  void _navigateToSelectedScreen() {
-    if (_selectedOption != null) {
-      Navigator.pushNamed(context, _selectedOption!);
-    }
   }
 
   void _sortData(int columnIndex, bool ascending) {
@@ -169,10 +133,11 @@ class _PoDirectState extends State<PoDirect> {
       _ascending = ascending;
 
       _allData.sort((a, b) {
-        String dateA = a['dibuat_tgl'];
-        String dateB = b['dibuat_tgl'];
+        String dateA = a['dibuat_tgl']?.toString() ?? '';
+        String dateB = b['dibuat_tgl']?.toString() ?? '';
         return _ascending ? dateA.compareTo(dateB) : dateB.compareTo(dateA);
       });
+      _filterData();
     });
   }
 
@@ -186,8 +151,7 @@ class _PoDirectState extends State<PoDirect> {
 
     if (picked != null) {
       setState(() {
-        _filterDate.text = "${picked.toLocal()}"
-            .split(' ')[0]; // Format tanggal sesuai kebutuhan Anda
+        _filterDate.text = "${picked.toLocal()}".split(' ')[0];
         _dateFilter = "${picked.toLocal()}".split(' ')[0];
         _filterData();
       });
@@ -196,19 +160,15 @@ class _PoDirectState extends State<PoDirect> {
 
   @override
   Widget build(BuildContext context) {
-    // Mendapatkan ukuran layar
     var screenSize = MediaQuery.of(context).size;
 
     return Scaffold(
       appBar: AppBar(
-        // backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: Text("List Purchase Order"),
+        title: const Text("List Purchase Order"),
         actions: <Widget>[
           IconButton(
-            icon: Icon(Icons.logout),
-            onPressed: () {
-              _logout(context);
-            },
+            icon: const Icon(Icons.logout),
+            onPressed: () => _logout(context),
           ),
         ],
       ),
@@ -216,185 +176,462 @@ class _PoDirectState extends State<PoDirect> {
         padding: const EdgeInsets.all(16.0),
         child: Column(
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: <Widget>[
-                Text(
-                  'ID: $_id_user',
-                  style: TextStyle(fontSize: 18),
-                ),
-                // Text(
-                //   'Grup: $_grup',
-                //   //  style: TextStyle(fontSize: 24),
-                // ),
-              ],
-            ),
-            // SizedBox(height: 10),
-            // Column(
-            //   children: [
-            //     Text(
-            //       "Purchase Order",
-            //       style: TextStyle(fontSize: 20.0, fontWeight: FontWeight.bold),
-            //     )
-            //   ],
-            // ),
-            SizedBox(height: 10),
-            Row(
-              children: [
-                Container(
-                  width: screenSize.width * 0.45, // Ubah lebar TextField
-                  height: 50, // Ubah tinggi TextField
-                  child: TextField(
-                    controller: _filterDate,
-                    // controller: _filterDate,
-                    decoration: InputDecoration(
-                      labelText: 'Filter Date',
-                      border: OutlineInputBorder(),
-                    ),
-                    onTap: () => _selectDate(context),
-                    // onChanged: (value) {
-                    //   _dateFilter = value;
-                    //   _filterData();
-                    // },
-                  ),
-                ),
-                // Expanded(child: Text("")),
-              ],
-            ),
-            const SizedBox(height: 16.0),
-            Row(
-              children: [
-                Container(
-                  width: screenSize.width * 0.45, // Ubah lebar TextField
-                  height: 50, // Ubah tinggi TextField
-                  child: TextField(
-                    // controller: _filterDate,
-                    decoration: InputDecoration(
-                      labelText: 'Filter No. PO',
-                      border: OutlineInputBorder(),
-                    ),
-                    onChanged: (value) {
-                      _noPoFilter = value;
-                      _filterData();
-                    },
-                  ),
-                ),
-                SizedBox(width: 16.0),
-                Expanded(
-                  child: Container(
-                    width: screenSize.width * 0.45, // Ubah lebar TextField
-                    height: 50, // Ubah tinggi TextField
-                    child: TextField(
-                      decoration: InputDecoration(
-                        labelText: 'Filter Customer',
-                        border: OutlineInputBorder(),
+            const SizedBox(height: 10),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14.0),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFAF3EB),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE6D7C3), width: 1),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.tune_rounded, color: Color(0xFF73461A), size: 18),
+                          SizedBox(width: 6),
+                          Text(
+                            "Filter & Sort",
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF73461A),
+                            ),
+                          ),
+                        ],
                       ),
-                      onChanged: (value) {
-                        _customerFilter = value;
-                        _filterData();
-                      },
-                    ),
+                      if (_dateFilter.isNotEmpty || _noPoFilter.isNotEmpty || _customerFilter.isNotEmpty)
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(50, 30),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _filterDate.clear();
+                              _noPoController.clear();
+                              _customerController.clear();
+                              _dateFilter = '';
+                              _noPoFilter = '';
+                              _customerFilter = '';
+                              _filterData();
+                            });
+                          },
+                          child: const Text(
+                            "Reset",
+                            style: TextStyle(
+                              color: Colors.redAccent,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                ),
-              ],
-            ),
-            SizedBox(height: 16.0),
-            _allData.isEmpty
-                ? CircularProgressIndicator()
-                : Expanded(
-                    child: SingleChildScrollView(
-                      // scrollDirection: Axis.vertical,
-                      child: DataTable(
-                        sortColumnIndex: _sortColumnIndex,
-                        sortAscending: _ascending,
-                        headingRowColor: WidgetStateColor.resolveWith(
-                            (states) => Colors.lightBlueAccent),
-                        horizontalMargin: 0,
-                        border: TableBorder.all(),
-                        columnSpacing: 0,
-                        // columns: [
-                        //   DataColumn(
-                        //       label: Container(
-                        //           width: 100, // Set the width of the column
-                        //           child: Text('No. DO'))),
-                        //   DataColumn(label: Text('Customer')),
-                        //   DataColumn(label: Text('Lusin')),
-                        //   DataColumn(label: Text('Action')),
-                        // ],
-                        columns: [
-                          DataColumn(
-                            label: Expanded(
-                                child: Text(
-                              'Date',
-                              textAlign: TextAlign.center,
-                            )),
-                            onSort: (columnIndex, ascending) {
-                              _sortData(columnIndex, ascending);
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: SizedBox(
+                          height: 46,
+                          child: TextField(
+                            controller: _filterDate,
+                            readOnly: true,
+                            style: const TextStyle(fontSize: 13),
+                            decoration: InputDecoration(
+                              labelText: 'Filter Date',
+                              labelStyle: const TextStyle(color: Color(0xFF73461A), fontSize: 12),
+                              prefixIcon: const Icon(Icons.calendar_today_rounded, color: Color(0xFF73461A), size: 16),
+                              filled: true,
+                              fillColor: Colors.white,
+                              contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10.0),
+                                borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10.0),
+                                borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10.0),
+                                borderSide: const BorderSide(color: Color(0xFF73461A), width: 1.5),
+                              ),
+                              suffixIcon: _filterDate.text.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(Icons.clear, size: 16, color: Colors.grey),
+                                      onPressed: () {
+                                        setState(() {
+                                          _filterDate.clear();
+                                          _dateFilter = '';
+                                          _filterData();
+                                        });
+                                      },
+                                    )
+                                  : null,
+                            ),
+                            onTap: () => _selectDate(context),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      InkWell(
+                        onTap: () {
+                          _sortData(0, !_ascending);
+                        },
+                        child: Container(
+                          height: 46,
+                          padding: const EdgeInsets.symmetric(horizontal: 12.0),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF73461A),
+                            borderRadius: BorderRadius.circular(10.0),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF73461A).withOpacity(0.2),
+                                blurRadius: 4,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _ascending ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
+                                size: 16,
+                                color: Colors.white,
+                              ),
+                              const SizedBox(width: 6),
+                              const Text(
+                                "Date",
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 46,
+                          child: TextField(
+                            controller: _noPoController,
+                            style: const TextStyle(fontSize: 13),
+                            decoration: InputDecoration(
+                              labelText: 'No. PO',
+                              labelStyle: const TextStyle(color: Color(0xFF73461A), fontSize: 12),
+                              prefixIcon: const Icon(Icons.receipt_long_rounded, color: Color(0xFF73461A), size: 16),
+                              filled: true,
+                              fillColor: Colors.white,
+                              contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10.0),
+                                borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10.0),
+                                borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10.0),
+                                borderSide: const BorderSide(color: Color(0xFF73461A), width: 1.5),
+                              ),
+                            ),
+                            onChanged: (value) {
+                              _noPoFilter = value;
+                              _filterData();
                             },
                           ),
-                          DataColumn(
-                              label: Expanded(
-                                  child: Text(
-                            'No. PO',
-                            textAlign: TextAlign.center,
-                          ))),
-                          DataColumn(
-                              label: Expanded(
-                                  child: Text(
-                            'Customer',
-                            textAlign: TextAlign.center,
-                          ))),
-                        ],
-                        rows: _filteredData.map((item) {
-                          return DataRow(cells: [
-                            DataCell(Container(
-                                width: screenSize.width * 0.25,
-                                child: Column(
-                                  children: [
-                                    Expanded(
-                                        child: Text(
-                                      item['dibuat_tgl'],
-                                      textAlign: TextAlign.center,
-                                    ))
-                                  ],
-                                ))),
-                            DataCell(Container(
-                                width: screenSize.width * 0.25,
-                                child: Column(
-                                  children: [
-                                    Expanded(
-                                        child: Text(item['id_po1'] ?? '',
-                                            textAlign: TextAlign.center)),
-                                  ],
-                                ))),
-                            DataCell(Container(
-                                width: screenSize.width * 0.4,
-                                child: Column(
-                                  children: [
-                                    Expanded(
-                                        child: Text(item['id_cust'] ?? '',
-                                            textAlign: TextAlign.center)),
-                                  ],
-                                ))),
-                          ]);
-                        }).toList(),
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: SizedBox(
+                          height: 46,
+                          child: TextField(
+                            controller: _customerController,
+                            style: const TextStyle(fontSize: 13),
+                            decoration: InputDecoration(
+                              labelText: 'Customer',
+                              labelStyle: const TextStyle(color: Color(0xFF73461A), fontSize: 12),
+                              prefixIcon: const Icon(Icons.person_search_rounded, color: Color(0xFF73461A), size: 16),
+                              filled: true,
+                              fillColor: Colors.white,
+                              contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10.0),
+                                borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10.0),
+                                borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10.0),
+                                borderSide: const BorderSide(color: Color(0xFF73461A), width: 1.5),
+                              ),
+                            ),
+                            onChanged: (value) {
+                              _customerFilter = value;
+                              _filterData();
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16.0),
+
+            // Content Area (Loading / Error / Empty / DataTable)
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: fetchData,
+                child: _buildBodyContent(screenSize),
+              ),
+            ),
           ],
         ),
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          // Handle button press
-          // print('Floating Action Button Pressed');
-          Navigator.pushNamed(context, "/add_po_direct");
+        onPressed: () async {
+          await Navigator.of(context)
+              .push(MaterialPageRoute(builder: (context) => const AddPo()));
+          fetchData();
         },
-        child: Icon(Icons.add),
-        backgroundColor: Colors.blue,
+        backgroundColor: const Color(0xFF73461A),
+        child: const Icon(Icons.add, color: Colors.white),
       ),
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
-      // body:
+    );
+  }
+
+  Widget _buildBodyContent(Size screenSize) {
+    if (_isLoading) {
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(
+              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF73461A)),
+            ),
+            SizedBox(height: 16),
+            Text(
+              "Memuat data PO...",
+              style: TextStyle(color: Colors.grey),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_hasError) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(height: screenSize.height * 0.15),
+          Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.error_outline_rounded,
+                  size: 60,
+                  color: Colors.redAccent,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _errorMessage,
+                  style: const TextStyle(fontSize: 14, color: Colors.redAccent),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF73461A),
+                  ),
+                  onPressed: fetchData,
+                  icon: const Icon(Icons.refresh, color: Colors.white),
+                  label: const Text(
+                    "Coba Lagi",
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (_filteredData.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(height: screenSize.height * 0.15),
+          Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.inbox_outlined,
+                  size: 70,
+                  color: Colors.grey.shade400,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _allData.isEmpty
+                      ? "Belum ada data Purchase Order"
+                      : "Tidak ada data PO yang sesuai filter",
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  "Tarik ke bawah untuk memuat ulang",
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade400),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      itemCount: _filteredData.length,
+      itemBuilder: (context, index) {
+        final item = _filteredData[index];
+        return Container(
+          margin: const EdgeInsets.symmetric(vertical: 8.0, horizontal: 4.0),
+          padding: const EdgeInsets.all(16.0),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: const Color(0xFFE6D7C3), width: 1),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.03),
+                blurRadius: 8,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFAF3EB),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.assignment_outlined,
+                  color: Color(0xFF73461A),
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            item['id_po1']?.toString() ?? '-',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
+                              color: Color(0xFF73461A),
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.calendar_today_outlined,
+                              size: 12,
+                              color: Colors.grey,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              item['dibuat_tgl']?.toString() ?? '-',
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Colors.grey,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    const Divider(height: 1, color: Color(0xFFFAF3EB)),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.person_outline_rounded,
+                          size: 15,
+                          color: Color(0xFFCA9B68),
+                        ),
+                        const SizedBox(width: 6),
+                        const Text(
+                          "Customer : ",
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.grey,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            item['id_cust']?.toString() ?? '-',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.black87,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
+

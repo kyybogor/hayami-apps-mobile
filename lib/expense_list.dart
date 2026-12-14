@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hayami_apps/add_expense_bensin.dart';
 import 'package:hayami_apps/detail_expense.dart';
+import 'package:hayami_apps/login_screen.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
@@ -13,7 +14,7 @@ import 'outbound_todo_list.dart';
 import 'detail_inbound.dart';
 import 'detail_outbound.dart';
 import 'edit_delivery.dart';
-import 'package:flutter_barcode_scanner/flutter_barcode_scanner.dart';
+import 'package:flutter_barcode_scanner_plus/flutter_barcode_scanner_plus.dart';
 
 class ExpenseList extends StatefulWidget {
   const ExpenseList({super.key});
@@ -37,6 +38,9 @@ class _ExpenseListState extends State<ExpenseList> {
 
   bool _ascending = true;
   int _sortColumnIndex = 0; // Column index of 'date' column
+
+  final TextEditingController _filterExpenseCtrl = TextEditingController();
+  final TextEditingController _filterPaymentCtrl = TextEditingController();
 
   Future<void> _loadUserData() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -63,10 +67,8 @@ class _ExpenseListState extends State<ExpenseList> {
   Future<void> fetchData() async {
     String? idSupir = await getIdSupir();
 
-    // var url = 'https://hayami.id/apps/erp/api-hayami-dev/get_outbound.php';
-    // var url = 'https://hayami.id/apps/erp/api-hayami-dev/get_expense.php';
-    final uri = Uri.http('hayami.id',
-        '/apps/erp/api-hayami-dev/get_expense.php', {"id_supir": _id_supir});
+    final uri = Uri.parse(
+        'https://hayami.id/apps/erp/api-hayami/get_expense.php?id_supir=${idSupir ?? ''}');
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
 
@@ -77,10 +79,10 @@ class _ExpenseListState extends State<ExpenseList> {
 
       for (var item in data) {
         fetchedData.add({
-          'tgl_expense': item['tgl_expense'],
-          'jenis_transaksi': item['jenis_transaksi'],
-          'metode': item['metode'],
-          'nominal_out': item['nominal_out'],
+          'tgl_expense': item['tgl'] ?? '',
+          'jenis_transaksi': item['jenis_transaksi'] ?? '',
+          'metode': item['metode'] ?? '',
+          'nominal_out': item['nominal_out'] ?? '0',
         });
       }
 
@@ -92,13 +94,6 @@ class _ExpenseListState extends State<ExpenseList> {
     } else {
       throw Exception('Failed to load data');
     }
-    // return json.decode(response.body);
-    // if (response.statusCode == 200) {
-    //   setState(() {
-    //     _loading = false;
-    //   });
-    //   return json.decode(response.body);
-    // }
   }
 
   @override
@@ -121,23 +116,19 @@ class _ExpenseListState extends State<ExpenseList> {
   }
 
   Future getExpense() async {
-    // var url = 'https://hayami.id/apps/erp/api-hayami-dev/get_delivery_status.php';
-    // var response = await http.get(Uri.parse(url));
-
-    final uri =
-        Uri.http('hayami.id', '/apps/erp/api-hayami-dev/get_expense.php');
-    final response =
-        await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
+    final uri = Uri.parse('https://hayami.id/apps/erp/api-hayami/get_expense.php');
+    final response = await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
 
     return json.decode(response.body);
   }
 
-  void _logout(BuildContext context) {
-    // Implementasikan logika logout Anda di sini, misalnya membersihkan sesi
-    // Anda mungkin ingin menghapus token atau status pengguna dari penyimpanan lokal
-    // Setelah itu, navigasikan pengguna kembali ke layar login
-
-    Navigator.pushReplacementNamed(context, '/login');
+  Future<void> _logout(BuildContext context) async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (context) => LoginScreen()),
+    );
   }
 
   void _filterData() {
@@ -169,11 +160,16 @@ class _ExpenseListState extends State<ExpenseList> {
       _ascending = ascending;
 
       _allData.sort((a, b) {
-        String dateA = a['tgl_expense'];
-        String dateB = b['tgl_expense'];
+        String dateA = (a['tgl'] ?? '').toString();
+        String dateB = (b['tgl'] ?? '').toString();
         return _ascending ? dateA.compareTo(dateB) : dateB.compareTo(dateA);
       });
     });
+  }
+
+  // Fungsi untuk menarik data
+  Future<void> _refreshData() async {
+    await fetchData();
   }
 
   @override
@@ -192,193 +188,320 @@ class _ExpenseListState extends State<ExpenseList> {
           ),
         ],
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: <Widget>[
-                Text(
-                  'ID: $_id_user',
-                  style: TextStyle(fontSize: 18),
+      body: RefreshIndicator(
+        onRefresh: _refreshData, // Menambahkan fungsi refresh
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14.0),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFAF3EB),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFE6D7C3), width: 1),
                 ),
-                // Text(
-                //   'Grup: $_grup',
-                //   //  style: TextStyle(fontSize: 24),
-                // ),
-              ],
-            ),
-            const SizedBox(height: 16.0),
-            Row(
-              children: [
-                // Expanded(
-                //   child: TextField(
-                //     controller: _filterDate,
-                //     decoration: InputDecoration(
-                //       labelText: 'Filter Date',
-                //       border: OutlineInputBorder(),
-                //     ),
-                //     onTap: () => _selectDate(context),
-                //     onChanged: (value) {
-                //       _dateFilter = value;
-                //       _filterData();
-                //     },
-                //   ),
-                // ),
-                Expanded(
-                  child: TextField(
-                    // controller: _filterDate,
-                    decoration: InputDecoration(
-                      labelText: 'Filter Expense',
-                      border: OutlineInputBorder(),
-                    ),
-                    onChanged: (value) {
-                      _expenseFilter = value;
-                      _filterData();
-                    },
-                  ),
-                ),
-                SizedBox(width: 16.0),
-                Expanded(
-                  child: TextField(
-                    decoration: InputDecoration(
-                      labelText: 'Filter Payment',
-                      border: OutlineInputBorder(),
-                    ),
-                    onChanged: (value) {
-                      _paymentFilter = value;
-                      _filterData();
-                    },
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: 16.0),
-            _allData.isEmpty
-                ? CircularProgressIndicator()
-                : Expanded(
-                    child: SingleChildScrollView(
-                      // scrollDirection: Axis.vertical,
-                      child: DataTable(
-                        sortColumnIndex: _sortColumnIndex,
-                        sortAscending: _ascending,
-                        headingRowColor: WidgetStateColor.resolveWith(
-                            (states) => Colors.lightBlueAccent),
-                        horizontalMargin: 0,
-                        border: TableBorder.all(),
-                        columnSpacing: 0,
-                        // columns: [
-                        //   DataColumn(
-                        //       label: Container(
-                        //           width: 100, // Set the width of the column
-                        //           child: Text('No. DO'))),
-                        //   DataColumn(label: Text('Customer')),
-                        //   DataColumn(label: Text('Lusin')),
-                        //   DataColumn(label: Text('Action')),
-                        // ],
-                        columns: [
-                          DataColumn(
-                            label: Expanded(
-                                child: Text(
-                              'Date',
-                              textAlign: TextAlign.center,
-                            )),
-                            onSort: (columnIndex, ascending) {
-                              _sortData(columnIndex, ascending);
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(Icons.tune_rounded, color: Color(0xFF73461A), size: 18),
+                            SizedBox(width: 6),
+                            Text(
+                              "Filter & Sort",
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF73461A),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (_expenseFilter.isNotEmpty || _paymentFilter.isNotEmpty)
+                          TextButton(
+                            style: TextButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(50, 30),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            onPressed: () {
+                              setState(() {
+                                _filterExpenseCtrl.clear();
+                                _filterPaymentCtrl.clear();
+                                _expenseFilter = '';
+                                _paymentFilter = '';
+                                _filterData();
+                              });
                             },
+                            child: const Text(
+                              "Reset",
+                              style: TextStyle(
+                                color: Colors.redAccent,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
-                          DataColumn(
-                              label: Expanded(
-                                  child: Text(
-                            'Expense',
-                            textAlign: TextAlign.center,
-                          ))),
-                          DataColumn(
-                              label: Expanded(
-                                  child: Text(
-                            'Payment',
-                            textAlign: TextAlign.center,
-                          ))),
-                        ],
-                        rows: _filteredData.map((item) {
-                          return DataRow(cells: [
-                            DataCell(Container(
-                                width: screenSize.width * 0.4,
-                                child: Column(
-                                  children: [
-                                    Expanded(
-                                        child: Text(
-                                      item['expense_date'],
-                                      textAlign: TextAlign.center,
-                                    ))
-                                  ],
-                                ))),
-                            DataCell(Container(
-                                width: screenSize.width * 0.2,
-                                child: Column(
-                                  children: [
-                                    Expanded(
-                                        child: Text(
-                                            item['jenis_transaksi'] ?? '',
-                                            textAlign: TextAlign.center)),
-                                  ],
-                                ))),
-                            DataCell(Container(
-                                width: screenSize.width * 0.3,
-                                child: Column(
-                                  children: [
-                                    Expanded(
-                                        child: (item['metode'] == 'Kas')
-                                            ? Text('Kas Driver',
-                                                textAlign: TextAlign.center)
-                                            : Text(item['metode'],
-                                                textAlign: TextAlign.center)),
-                                    Expanded(
-                                        child: Text(
-                                            "Rp. " + item['nominal_out'],
-                                            textAlign: TextAlign.center)),
-                                    // Expanded(
-                                    //     child: ElevatedButton(
-                                    //   onPressed: () async {
-                                    //     await Navigator.of(context).push(
-                                    //         MaterialPageRoute(
-                                    //             builder: (context) =>
-                                    //                 DetailExpense(
-                                    //                   ListData: {
-                                    //                     "jenis_transaksi": item[
-                                    //                         'jenis_transaksi'],
-                                    //                     "tgl": item['tgl'],
-                                    //                     "metode":
-                                    //                         item['metode'],
-                                    //                   },
-                                    //                 )));
-                                    //     setState(() {});
-                                    //   },
-                                    //   style: ElevatedButton.styleFrom(
-                                    //     backgroundColor:
-                                    //         Colors.blue, // Background color
-                                    //     // shape:
-                                    //     //     CircleBorder(), // Make the button circular
-                                    //   ),
-                                    //   // child: Icon(
-                                    //   //   Icons.remove_red_eye,
-                                    //   //   color: Colors.white,
-                                    //   // ),
-                                    //   child: Text(
-                                    //     'Detail',
-                                    //     style: TextStyle(color: Colors.white),
-                                    //   ),
-                                    // )),
-                                    const SizedBox(height: 8.0)
-                                  ],
-                                ))),
-                          ]);
-                        }).toList(),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 46,
+                            child: TextField(
+                              controller: _filterExpenseCtrl,
+                              style: const TextStyle(fontSize: 13),
+                              decoration: InputDecoration(
+                                labelText: 'Expense',
+                                labelStyle: const TextStyle(color: Color(0xFF73461A), fontSize: 12),
+                                prefixIcon: const Icon(Icons.receipt_long_rounded, color: Color(0xFF73461A), size: 16),
+                                filled: true,
+                                fillColor: Colors.white,
+                                contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10.0),
+                                  borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10.0),
+                                  borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10.0),
+                                  borderSide: const BorderSide(color: Color(0xFF73461A), width: 1.5),
+                                ),
+                              ),
+                              onChanged: (value) {
+                                _expenseFilter = value;
+                                _filterData();
+                              },
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: SizedBox(
+                            height: 46,
+                            child: TextField(
+                              controller: _filterPaymentCtrl,
+                              style: const TextStyle(fontSize: 13),
+                              decoration: InputDecoration(
+                                labelText: 'Payment',
+                                labelStyle: const TextStyle(color: Color(0xFF73461A), fontSize: 12),
+                                prefixIcon: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFF73461A), size: 16),
+                                filled: true,
+                                fillColor: Colors.white,
+                                contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10.0),
+                                  borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10.0),
+                                  borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(10.0),
+                                  borderSide: const BorderSide(color: Color(0xFF73461A), width: 1.5),
+                                ),
+                              ),
+                              onChanged: (value) {
+                                _paymentFilter = value;
+                                _filterData();
+                              },
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        InkWell(
+                          onTap: () {
+                            _sortData(0, !_ascending);
+                          },
+                          child: Container(
+                            height: 46,
+                            padding: const EdgeInsets.symmetric(horizontal: 10.0),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF73461A),
+                              borderRadius: BorderRadius.circular(10.0),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: const Color(0xFF73461A).withOpacity(0.2),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _ascending ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded,
+                                  size: 16,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 4),
+                                const Text(
+                                  "Date",
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16.0),
+              _allData.isEmpty
+                  ? const Expanded(
+                      child: Center(
+                        child: CircularProgressIndicator(
+                          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF73461A)),
+                        ),
+                      ),
+                    )
+                  : Expanded(
+                      child: ListView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        itemCount: _filteredData.length,
+                        itemBuilder: (context, index) {
+                          final item = _filteredData[index];
+                          final String metode = (item['metode'] ?? '').toString();
+                          final String jenisTransaksi = (item['jenis_transaksi'] ?? '').toString();
+                          final String nominal = (item['nominal_out'] ?? '0').toString();
+                          
+                          IconData expenseIcon = Icons.payment_rounded;
+                          if (jenisTransaksi.toLowerCase() == 'bensin') {
+                            expenseIcon = Icons.local_gas_station_rounded;
+                          } else if (jenisTransaksi.toLowerCase() == 'toll') {
+                            expenseIcon = Icons.toll_rounded;
+                          } else if (jenisTransaksi.toLowerCase() == 'service') {
+                            expenseIcon = Icons.build_rounded;
+                          }
+
+                          return Container(
+                            margin: const EdgeInsets.symmetric(vertical: 6.0, horizontal: 4.0),
+                            padding: const EdgeInsets.all(14.0),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: const Color(0xFFE6D7C3), width: 1),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.03),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFAF3EB),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Icon(
+                                    expenseIcon,
+                                    color: const Color(0xFF73461A),
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Text(
+                                            jenisTransaksi.toUpperCase(),
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 13,
+                                              color: Color(0xFF73461A),
+                                            ),
+                                          ),
+                                          Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.calendar_today_outlined,
+                                                size: 11,
+                                                color: Colors.grey,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                (item['tgl'] ?? '').toString(),
+                                                style: const TextStyle(
+                                                  fontSize: 10,
+                                                  color: Colors.grey,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      const Divider(height: 1, color: Color(0xFFFAF3EB)),
+                                      const SizedBox(height: 6),
+                                      Row(
+                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        children: [
+                                          Row(
+                                            children: [
+                                              const Icon(
+                                                Icons.account_balance_wallet_outlined,
+                                                size: 14,
+                                                color: Color(0xFFCA9B68),
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                metode == 'Kas' ? 'Kas Driver' : metode,
+                                                style: const TextStyle(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.bold,
+                                                  color: Colors.black87,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          Text(
+                                            "Rp. $nominal",
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.bold,
+                                              color: Colors.redAccent,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
                       ),
                     ),
-                  ),
-          ],
+            ],
+          ),
         ),
       ),
       // floatingActionButton: FloatingActionButton(

@@ -43,7 +43,7 @@ class _DetailInboundState extends State<DetailInbound> {
   // ];
 
   Future getProduct() async{
-    var url = 'https://hayami.id/apps/erp/api-hayami-dev/get_products.php/';
+    var url = 'https://hayami.id/apps/erp/api-hayami/get_products.php/';
     // var response = await http.get(Uri.parse(url));
     var response = await http.post(
                                     Uri.parse(url),
@@ -62,7 +62,7 @@ class _DetailInboundState extends State<DetailInbound> {
   final formKey = GlobalKey<FormState>();
 
   Future _ubahInbound() async{
-    var url = 'https://hayami.id/apps/erp/api-hayami-dev/edit_inbound.php';
+    var url = 'https://hayami.id/apps/erp/api-hayami/edit_inbound.php';
     final response = 
           await http.post(Uri.parse(url),
           body:{

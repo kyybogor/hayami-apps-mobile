@@ -1,16 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:http/http.dart' as http;
-import 'package:url_launcher/url_launcher.dart';
-import 'main.dart';
-import 'inbound_todo_list.dart';
-import 'detail_inbound.dart';
-import 'package:flutter_barcode_scanner/flutter_barcode_scanner.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class EditDelivery extends StatefulWidget {
   final Map ListData;
@@ -29,21 +23,26 @@ class _EditDeliveryState extends State<EditDelivery> {
 
   String? _selectedOptionDriver;
   String? _selectedOptionEkspedisi;
+  String ekspedisi_selected = "";
+  String pengirim_selected = "";
 
   File? _image;
   String? _imageUrl;
-  String url_hayami = "https://hayami.id/apps/testing/";
+  String url_hayami = "https://hayami.id/apps/erp/api-hayami/";
 
   @override
   void initState() {
     super.initState();
     _getDriver();
     _getEkspedisi();
-    // _textFieldFocusNode = FocusNode();
-    // Memfokuskan TextFormField saat inisialisasi
-    // WidgetsBinding.instance.addPostFrameCallback((_) {
-    //   FocusScope.of(context).requestFocus(_textFieldFocusNode);
-    // });
+    no_sj.text = (widget.ListData['no_sj'] ?? '').toString();
+    nama_customer.text = (widget.ListData['nama_customer'] ?? '').toString();
+    ekspedisi.text = (widget.ListData['ekspedisi'] ?? '').toString();
+    no_resi.text = (widget.ListData['no_resi'] ?? '').toString();
+    foto_resi.text = (widget.ListData['foto_resi'] ?? '').toString();
+    pengirim.text = (widget.ListData['deliver_by'] ?? '').toString();
+    alamat.text = (widget.ListData['alamat'] ?? '').toString();
+    notes.text = (widget.ListData['notes'] ?? '').toString();
   }
 
   TextEditingController no_sj = TextEditingController();
@@ -62,8 +61,8 @@ class _EditDeliveryState extends State<EditDelivery> {
 
   Future getDetailPengiriman() async {
     final uri = Uri.http(
-        'hayami.id',
-        '/apps/erp/api-hayami-dev/get_detail_pengiriman.php',
+        'hayami.id/apps/erp',
+        '/api-hayami/get_detail_pengiriman.php',
         {"no_sj": widget.ListData['no_sj']});
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
@@ -79,24 +78,35 @@ class _EditDeliveryState extends State<EditDelivery> {
   List<String> _items = [];
 
   Future<void> _getDriver() async {
-    final response = await http.get(
-        Uri.parse('https://hayami.id/apps/erp/api-hayami-dev/get_driver.php'));
+    try {
+      final response = await http.get(
+          Uri.parse('https://hayami.id/apps/erp/api-hayami/get_driver.php'));
 
-    if (response.statusCode == 200) {
-      List<dynamic> data = json.decode(response.body);
-      List<String> items = data.map((item) => item['nama'].toString()).toList();
-
-      setState(() {
-        _items = items;
-      });
-    } else {
-      throw Exception('Failed to load data');
+      if (response.statusCode == 200) {
+        dynamic decoded = json.decode(response.body);
+        List<String> items = [];
+        if (decoded is List) {
+          for (var item in decoded) {
+            if (item != null) {
+              String name = (item['nama'] ?? item['nama_supir'] ?? item['nm_supir'] ?? item['id_supir'] ?? '').toString();
+              if (name.isNotEmpty) {
+                items.add(name);
+              }
+            }
+          }
+        }
+        setState(() {
+          _items = items;
+        });
+      }
+    } catch (e) {
+      print("Error loading driver: $e");
     }
   }
 
   Future<void> _getEkspedisi() async {
     final response = await http.get(Uri.parse(
-        'https://hayami.id/apps/erp/api-hayami-dev/get_ekspedisi.php'));
+        'https://hayami.id/apps/erp/api-hayami/get_ekspedisi.php'));
 
     if (response.statusCode == 200) {
       List<dynamic> data = json.decode(response.body);
@@ -113,11 +123,11 @@ class _EditDeliveryState extends State<EditDelivery> {
 
   Future _update() async {
     setState(() {
-      _isButtonDisabled = true; // Menonaktifkan tombol
+      _isButtonDisabled = true;
     });
 
     final uri = Uri.parse(
-        'https://hayami.id/apps/erp/api-hayami-dev/edit_delivery.php');
+        'https://hayami.id/apps/erp/api-hayami/edit_delivery.php');
 
     var request = http.MultipartRequest('POST', uri);
 
@@ -134,7 +144,7 @@ class _EditDeliveryState extends State<EditDelivery> {
 
     if (response.statusCode == 200) {
       setState(() {
-        _isButtonDisabled = false; // Menonaktifkan tombol
+        _isButtonDisabled = false;
       });
       print('Image Uploaded');
       return true;
@@ -146,25 +156,15 @@ class _EditDeliveryState extends State<EditDelivery> {
   }
 
   Future _update_ekspedisi() async {
-    // setState(() {
-    //   _isButtonDisabled = true; // Menonaktifkan tombol
-    // });
-
-    // Simulasi penyimpanan data dengan delay
-    // await Future.delayed(Duration(seconds: 2));
-
     final response = await http.post(
         Uri.parse(
-            "https://hayami.id/apps/erp/api-hayami-dev/edit_ekspedisi_delivery.php"),
+            "https://hayami.id/apps/erp/api-hayami/edit_ekspedisi_delivery.php"),
         body: {
           'no_sj': no_sj.text,
           'ekspedisi': _selectedOptionEkspedisi,
         });
     if (response.statusCode == 200) {
       print(json.decode(response.body));
-      // setState(() {
-      //   _isButtonDisabled = false; // Menonaktifkan tombol
-      // });
       return true;
     }
 
@@ -172,24 +172,16 @@ class _EditDeliveryState extends State<EditDelivery> {
   }
 
   Future _update_pengirim() async {
-    // setState(() {
-    //   _isButtonDisabled = true; // Menonaktifkan tombol
-    // });
-
-    // Simulasi penyimpanan data dengan delay
-    await Future.delayed(Duration(seconds: 2));
+    await Future.delayed(const Duration(seconds: 2));
 
     final response = await http.post(
         Uri.parse(
-            "https://hayami.id/apps/erp/api-hayami-dev/edit_pengirim_delivery.php"),
+            "https://hayami.id/apps/erp/api-hayami/edit_pengirim_delivery.php"),
         body: {
           'no_sj': no_sj.text,
           'pengirim': _selectedOptionDriver,
         });
     if (response.statusCode == 200) {
-      // setState(() {
-      //   _isButtonDisabled = false; // Menonaktifkan tombol
-      // });
       return true;
     }
 
@@ -201,12 +193,10 @@ class _EditDeliveryState extends State<EditDelivery> {
   Future<void> _openCamera() async {
     final pickedFile =
         await ImagePicker().pickImage(source: ImageSource.gallery);
-    // final pickedFile = await picker.pickImage(source: ImageSource.gallery);
 
     if (pickedFile != null) {
       File? compressedImage = await _compressImage(File(pickedFile.path));
       setState(() {
-        // _image = File(pickedFile.path);
         _image = compressedImage;
       });
     }
@@ -215,25 +205,22 @@ class _EditDeliveryState extends State<EditDelivery> {
   Future<File?> _compressImage(File file) async {
     final filePath = file.absolute.path;
 
-    // Get the temporary directory path
     final lastIndex = filePath.lastIndexOf(RegExp(r'.jp'));
     final outPath;
     if (lastIndex != -1) {
       final splitted = filePath.substring(0, lastIndex);
       outPath = "${splitted}_out${filePath.substring(lastIndex)}";
     } else {
-      // Handle the case when the extension is not found
-      outPath =
-          "${filePath}_out.jpg"; // Default path with .jpg extension if '.jp' is not found
+      outPath = "${filePath}_out.jpg";
     }
 
-    var result = await FlutterImageCompress.compressAndGetFile(
+    final result = await FlutterImageCompress.compressAndGetFile(
       file.absolute.path,
       outPath,
       quality: 50,
     );
 
-    return result;
+    return result == null ? null : File(result.path);
   }
 
   void _showAlertDialog(String title, String message) {
@@ -241,14 +228,15 @@ class _EditDeliveryState extends State<EditDelivery> {
       context: context,
       builder: (BuildContext context) {
         return AlertDialog(
-          title: Text(title),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(title, style: const TextStyle(color: Color(0xFF73461A), fontWeight: FontWeight.bold)),
           content: Text(message),
           actions: <Widget>[
             TextButton(
               onPressed: () {
                 Navigator.of(context).pop();
               },
-              child: Text('OK'),
+              child: const Text('OK', style: TextStyle(color: Color(0xFF73461A), fontWeight: FontWeight.bold)),
             ),
           ],
         );
@@ -259,7 +247,7 @@ class _EditDeliveryState extends State<EditDelivery> {
   String get_supir = "";
 
   Future getDriver() async {
-    final uri = Uri.http('hayami.id', '/apps/erp/api-hayami-dev/get_driver.php',
+    final uri = Uri.http('hayami.id/apps/erp', '/api-hayami/get_driver.php',
         {"id_supir": widget.ListData['id_supir']});
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
@@ -272,19 +260,11 @@ class _EditDeliveryState extends State<EditDelivery> {
   }
 
   void kirimWhatsApp() async {
-    // Nomor telepon penerima (ganti dengan nomor Anda atau nomor tujuan)
     String phoneNumber = '+6285163245085';
-
-    // Pesan yang ingin dikirim
     String message = 'Halo, ini pesan dari Flutter!';
-
-    // Encode pesan agar sesuai format URL
     String encodedMessage = Uri.encodeComponent(message);
-
-    // URL WhatsApp dengan nomor dan pesan
     Uri uri = Uri.parse('https://wa.me/$phoneNumber/?text=$encodedMessage');
 
-    // Coba buka URL menggunakan canLaunchUrl
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri);
     } else {
@@ -293,10 +273,7 @@ class _EditDeliveryState extends State<EditDelivery> {
   }
 
   launchWhatsappWithMobileNumber() async {
-    // Nomor telepon penerima (ganti dengan nomor Anda atau nomor tujuan)
     String mobileNumber = '6285163245085';
-
-    // Pesan yang ingin dikirim
     String message = 'Halo, ini pesan dari Flutter!';
     final url = "whatsapp://send?phone=$mobileNumber&text=$message";
     if (await canLaunchUrl(Uri.parse(Uri.encodeFull(url)))) {
@@ -307,630 +284,460 @@ class _EditDeliveryState extends State<EditDelivery> {
   }
 
   void _showSnackbarAndRedirect(BuildContext context) {
-    // Tampilkan Snackbar
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      const SnackBar(
         content: Text('Sukses, Data berhasil diupdate!'),
-        duration: Duration(seconds: 2), // Snackbar akan tampil selama 2 detik
+        duration: Duration(seconds: 2),
       ),
     );
 
-    // Tunggu selama 2 detik sebelum melakukan navigasi
-    Future.delayed(Duration(seconds: 2), () {
+    Future.delayed(const Duration(seconds: 2), () {
       Navigator.pushReplacementNamed(context, "/delivery_status_list");
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    no_sj.text = widget.ListData['no_sj'];
-    nama_customer.text = widget.ListData['nama_customer'];
-    ekspedisi.text = widget.ListData['ekspedisi'];
-    no_resi.text = widget.ListData['no_resi'];
-    foto_resi.text = widget.ListData['foto_resi'];
-    // pengirim.text = get_supir;
-    pengirim.text = widget.ListData['deliver_by'];
-    alamat.text = widget.ListData['alamat'];
-    notes.text = widget.ListData['notes'];
+    _imageUrl = url_hayami + (widget.ListData['foto_resi'] ?? '').toString();
 
-    _imageUrl = url_hayami + widget.ListData['foto_resi'];
+    final keyboardHeight = MediaQuery.of(context).viewInsets.bottom;
+
+    String ekspedisiText = (widget.ListData['ekspedisi'] == "" || widget.ListData['ekspedisi'] == null)
+        ? (ekspedisi_selected.isNotEmpty ? ekspedisi_selected : "-")
+        : (ekspedisi_selected.isNotEmpty ? ekspedisi_selected : widget.ListData['ekspedisi']);
+
+    String pengirimText = (widget.ListData['deliver_by'] == "" || widget.ListData['deliver_by'] == null)
+        ? (pengirim_selected.isNotEmpty ? pengirim_selected : "-")
+        : (pengirim_selected.isNotEmpty ? pengirim_selected : widget.ListData['deliver_by']);
 
     return Scaffold(
+      backgroundColor: const Color(0xFFFAF7F2),
       resizeToAvoidBottomInset: false,
       appBar: AppBar(
-        title: const Text("Delivery"),
+        title: const Text(
+          "Detail Delivery",
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: const Color(0xFF73461A),
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
       body: SingleChildScrollView(
-        child: Container(
-          child: Column(children: [
-            const SizedBox(height: 16.0),
-            Row(
-              children: [
-                Expanded(
-                  flex: 4,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Text(
-                      //   "No. Outbound          : " + widget.ListData['no_sj'],
-                      //   style: TextStyle(fontSize: 14),
-                      // ),
-                      // Text(
-                      //   "Time Outbound        : " + widget.ListData['tgl'],
-                      //   style: TextStyle(fontSize: 14),
-                      // ),
-                      Center(
-                        child: Text(
-                          widget.ListData['nama_customer'],
-                          textAlign: TextAlign.justify,
-                          style: TextStyle(fontSize: 20),
+        padding: EdgeInsets.only(
+            left: 16.0, right: 16.0, top: 16.0, bottom: keyboardHeight + 16.0),
+        child: Column(
+          children: [
+            // Customer & Delivery Info Card
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16.0),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.ListData['nama_customer'],
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF73461A),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  const Divider(height: 1, color: Color(0xFFF0E5D8)),
+                  const SizedBox(height: 12),
+
+                  // Detail Rows
+                  _buildDetailRow(
+                    label: "Ekspedisi",
+                    value: ekspedisiText,
+                    showEdit: widget.ListData['foto_resi'] == "",
+                    onEdit: () {
+                      String? currentEkspedisi = (widget.ListData['ekspedisi'] == "" || widget.ListData['ekspedisi'] == null)
+                          ? (ekspedisi_selected.isNotEmpty ? ekspedisi_selected : null)
+                          : (ekspedisi_selected.isNotEmpty ? ekspedisi_selected : widget.ListData['ekspedisi']);
+                      if (currentEkspedisi != null && _items_ekspedisi.contains(currentEkspedisi)) {
+                        _selectedOptionEkspedisi = currentEkspedisi;
+                      } else {
+                        _selectedOptionEkspedisi = null;
+                      }
+
+                      showDialog(
+                        context: context,
+                        builder: (BuildContext context) {
+                          return StatefulBuilder(
+                            builder: (context, setDialogState) {
+                              return AlertDialog(
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                title: const Text(
+                                  'Edit Ekspedisi',
+                                  style: TextStyle(color: Color(0xFF73461A), fontWeight: FontWeight.bold),
+                                ),
+                                content: DropdownButtonFormField<String>(
+                                  isExpanded: true,
+                                  style: const TextStyle(fontSize: 14.0, color: Colors.black),
+                                  hint: const Text('-- Pilih Ekspedisi --'),
+                                  value: _selectedOptionEkspedisi,
+                                  onChanged: (String? newValue) {
+                                    setDialogState(() {
+                                      _selectedOptionEkspedisi = newValue;
+                                    });
+                                    setState(() {
+                                      if (newValue != null) {
+                                        ekspedisi_selected = newValue;
+                                        ekspedisi.text = newValue;
+                                      }
+                                    });
+                                  },
+                                  items: _items_ekspedisi.map<DropdownMenuItem<String>>((String value) {
+                                    return DropdownMenuItem<String>(
+                                      value: value,
+                                      child: Text(
+                                        value.replaceAll('/', ' '),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                                actions: <Widget>[
+                                  TextButton(
+                                    onPressed: () async {
+                                      _update_ekspedisi().then((value) {
+                                        if (value) {
+                                          const snackBar = SnackBar(
+                                            content: Text('Data ekspedisi berhasil disimpan'),
+                                          );
+                                          Navigator.of(context).pop();
+                                          ScaffoldMessenger.of(context).showSnackBar(snackBar);
+                                        } else {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            const SnackBar(content: Text("Data gagal disimpan")),
+                                          );
+                                        }
+                                      });
+                                    },
+                                    child: const Text('OK', style: TextStyle(color: Color(0xFF73461A), fontWeight: FontWeight.bold)),
+                                  ),
+                                ],
+                              );
+                            },
+                          );
+                        },
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+
+                  _buildDetailRow(
+                    label: "Pengirim",
+                    value: pengirimText,
+                    showEdit: widget.ListData['foto_resi'] == "",
+                    onEdit: () async {
+                      if (_items.isEmpty) {
+                        await _getDriver();
+                      }
+                      String? currentPengirim = (widget.ListData['deliver_by'] == "" || widget.ListData['deliver_by'] == null)
+                          ? (pengirim_selected.isNotEmpty ? pengirim_selected : null)
+                          : (pengirim_selected.isNotEmpty ? pengirim_selected : widget.ListData['deliver_by']);
+                      if (currentPengirim != null && _items.contains(currentPengirim)) {
+                        _selectedOptionDriver = currentPengirim;
+                      } else {
+                        _selectedOptionDriver = null;
+                      }
+
+                      showDialog(
+                        context: context,
+                        builder: (BuildContext context) {
+                          return StatefulBuilder(
+                            builder: (context, setDialogState) {
+                              return AlertDialog(
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                title: const Text(
+                                  'Edit Pengirim',
+                                  style: TextStyle(color: Color(0xFF73461A), fontWeight: FontWeight.bold),
+                                ),
+                                content: DropdownButtonFormField<String>(
+                                  isExpanded: true,
+                                  hint: const Text('-- Pilih Driver --'),
+                                  value: _selectedOptionDriver,
+                                  onChanged: (String? newValue) {
+                                    setDialogState(() {
+                                      _selectedOptionDriver = newValue;
+                                    });
+                                    setState(() {
+                                      if (newValue != null) {
+                                        pengirim_selected = newValue;
+                                        pengirim.text = newValue;
+                                      }
+                                    });
+                                  },
+                                  items: _items.map<DropdownMenuItem<String>>((String value) {
+                                    return DropdownMenuItem<String>(
+                                      value: value,
+                                      child: Text(
+                                        value.replaceAll('/', ' '),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    );
+                                  }).toList(),
+                                ),
+                                actions: <Widget>[
+                                  TextButton(
+                                    onPressed: () {
+                                      _update_pengirim().then((value) {
+                                        if (value) {
+                                          const snackBar = SnackBar(
+                                            content: Text('Data Pengirim berhasil disimpan'),
+                                          );
+                                          Navigator.of(context).pop();
+                                          ScaffoldMessenger.of(context).showSnackBar(snackBar);
+                                        } else {
+                                          ScaffoldMessenger.of(context).showSnackBar(
+                                            const SnackBar(content: Text("Data gagal disimpan")),
+                                          );
+                                        }
+                                      });
+                                    },
+                                    child: const Text('OK', style: TextStyle(color: Color(0xFF73461A), fontWeight: FontWeight.bold)),
+                                  ),
+                                ],
+                              );
+                            },
+                          );
+                        },
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 10),
+
+                  _buildDetailRow(label: "Alamat", value: widget.ListData['alamat']),
+                  const SizedBox(height: 10),
+
+                  _buildDetailRow(label: "Notes", value: widget.ListData['notes']),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 16),
+
+            // Form Resi & Upload Section
+            Form(
+              key: formkey,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(16.0),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  children: [
+                    if (widget.ListData['foto_resi'] == "")
+                      SizedBox(
+                        width: double.infinity,
+                        height: 44,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFCA9B68),
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            elevation: 0,
+                          ),
+                          onPressed: () {
+                            _openCamera();
+                          },
+                          icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                          label: const Text('Upload Foto Resi', style: TextStyle(fontWeight: FontWeight.bold)),
                         ),
                       ),
-                      Card(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
+
+                    if (_image != null) ...[
+                      const SizedBox(height: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.file(
+                          _image!,
+                          height: 180,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ] else if (widget.ListData['foto_resi'] != "") ...[
+                      const SizedBox(height: 12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: Image.network(
+                          _imageUrl!,
+                          height: 180,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ],
+
+                    const SizedBox(height: 16),
+
+                    if (widget.ListData['no_resi'] == "")
+                      TextFormField(
+                        controller: no_resi,
+                        decoration: InputDecoration(
+                          labelText: "No. Resi",
+                          labelStyle: const TextStyle(color: Color(0xFF73461A), fontSize: 13),
+                          prefixIcon: const Icon(Icons.receipt_long_outlined, color: Color(0xFF73461A)),
+                          filled: true,
+                          fillColor: const Color(0xFFFAF3EB),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12.0),
+                            borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12.0),
+                            borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12.0),
+                            borderSide: const BorderSide(color: Color(0xFF73461A), width: 2),
+                          ),
+                        ),
+                        validator: (value) {
+                          if (value == null || value.isEmpty) {
+                            return "No. Resi tidak boleh kosong";
+                          }
+                          return null;
+                        },
+                      )
+                    else
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFAF3EB),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFE6D7C3)),
+                        ),
+                        child: Row(
                           children: [
-                            Center(
+                            const Text("No. Resi : ", style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Color(0xFF73461A))),
+                            Expanded(
                               child: Text(
-                                "Detail Pengiriman",
-                                style: TextStyle(
-                                    fontSize: 16, fontWeight: FontWeight.bold),
+                                widget.ListData['no_resi'],
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.black87),
                               ),
-                            ),
-                            const SizedBox(height: 16.0),
-                            Row(
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.all(8.0),
-                                  child: Text(
-                                    "Ekspedisi                  : ",
-                                    style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                                Text(
-                                  widget.ListData['ekspedisi'],
-                                  style: TextStyle(fontSize: 14),
-                                ),
-                                const SizedBox(width: 10.0),
-                                (widget.ListData['foto_resi'] != "")
-                                    ? Text("")
-                                    : ElevatedButton(
-                                        onPressed: () {
-                                          // _showAlertDialog('Edit Ekspedisi',
-                                          //     widget.ListData['ekspedisi']);
-                                          showDialog(
-                                            context: context,
-                                            builder: (BuildContext context) {
-                                              return AlertDialog(
-                                                title: Text('Edit'),
-                                                // content: TextFormField(
-                                                //   controller: ekspedisi,
-                                                //   decoration:
-                                                //       const InputDecoration(
-                                                //           labelText:
-                                                //               "Ekspedisi",
-                                                //           border:
-                                                //               OutlineInputBorder(
-                                                //             borderRadius:
-                                                //                 BorderRadius
-                                                //                     .all(
-                                                //               Radius.circular(
-                                                //                   10.0),
-                                                //             ),
-                                                //           )),
-                                                //   // readOnly: true,
-                                                //   maxLines: null,
-                                                // ),
-                                                content: DropdownButtonFormField<
-                                                        String>(
-                                                          style: TextStyle(fontSize: 14.0,color: Colors.black),
-                                                  hint: Text(
-                                                      '-- Pilih Ekspedisi --'),
-                                                  value: _selectedOptionEkspedisi,
-                                                  onChanged:
-                                                      (String? newValue) async {
-                                                    _selectedOptionEkspedisi =
-                                                        newValue;
-                                                    print("ekspedisi : " +
-                                                        newValue!);
-                                                    //   _update_pengirim()
-                                                    //     .then((newValue) {
-                                                    //   if (newValue) {
-                                                    //     Navigator
-                                                    //         .pushReplacementNamed(
-                                                    //             context,
-                                                    //             "/delivery_status_list");
-                                                    //     // ScaffoldMessenger.of(context).showSnackBar(
-                                                    //     //     const SnackBar(content: Text("Data berhasil diupdate!")));
-                                                    //     // final snackBar =
-                                                    //     //     SnackBar(
-                                                    //     //   content: Text(
-                                                    //     //       'Data berhasil disimpan'),
-                                                    //     //   action:
-                                                    //     //       SnackBarAction(
-                                                    //     //     label: 'Kembali',
-                                                    //     //     onPressed: () {
-                                                    //     //       // Tindakan untuk kembali ke screen sebelumnya
-                                                    //     //       // Navigator.pop(context);
-                                                    //     //       Navigator
-                                                    //     //           .pushReplacementNamed(
-                                                    //     //               context,
-                                                    //     //               "/delivery_status_list");
-                                                    //     //       setState(() {});
-                                                    //     //     },
-                                                    //     //   ),
-                                                    //     // );
-
-                                                    //     // Navigator.of(context)
-                                                    //     //     .pop();
-
-                                                    //     // // Menampilkan snackbar
-                                                    //     // ScaffoldMessenger.of(
-                                                    //     //         context)
-                                                    //     //     .showSnackBar(
-                                                    //     //         snackBar);
-                                                    //   } else {
-                                                    //     ScaffoldMessenger.of(
-                                                    //             context)
-                                                    //         .showSnackBar(
-                                                    //             const SnackBar(
-                                                    //                 content: Text(
-                                                    //                     "Data gagal disimpan")));
-                                                    //   }
-                                                    // });
-                                                  },
-                                                  items: _items_ekspedisi.map<
-                                                          DropdownMenuItem<
-                                                              String>>(
-                                                      (String value) {
-                                                    return DropdownMenuItem<
-                                                        String>(
-                                                      value: value,
-                                                      child: Text(
-                                                          value.replaceAll(
-                                                              '/', ' ')),
-                                                    );
-                                                  }).toList(),
-                                                ),
-                                                actions: <Widget>[
-                                                  TextButton(
-                                                    onPressed: () async {
-                                                      // _update_ekspedisi();
-                                                      // Navigator.pushReplacementNamed(
-                                                      //     context,
-                                                      //     "/delivery_status_list");
-                                                      // setState(() {});
-
-                                                      _update_ekspedisi()
-                                                          .then((value) {
-                                                        if (value) {
-                                                          // kirimWhatsApp();
-                                                          // launchWhatsappWithMobileNumber();
-                                                          Navigator
-                                                              .pushReplacementNamed(
-                                                                  context,
-                                                                  "/delivery_status_list");
-                                                          // ScaffoldMessenger.of(context).showSnackBar(
-                                                          //     const SnackBar(content: Text("Data berhasil diupdate!")));
-                                                          // final snackBar =
-                                                          //     SnackBar(
-                                                          //   content: Text(
-                                                          //       'Data berhasil disimpan'),
-                                                          //   action:
-                                                          //       SnackBarAction(
-                                                          //     label: 'Kembali',
-                                                          //     onPressed:
-                                                          //         () async {
-                                                          //       // Tindakan untuk kembali ke screen sebelumnya
-                                                          //       // Navigator.pop(context);
-                                                          //       Navigator
-                                                          //           .pushReplacementNamed(
-                                                          //               context,
-                                                          //               "/delivery_status_list");
-                                                          //       setState(() {});
-                                                          //     },
-                                                          //   ),
-                                                          // );
-
-                                                          // Navigator.of(context)
-                                                          //     .pop();
-
-                                                          // // Menampilkan snackbar
-                                                          // ScaffoldMessenger.of(
-                                                          //         context)
-                                                          //     .showSnackBar(
-                                                          //         snackBar);
-                                                        } else {
-                                                          ScaffoldMessenger.of(
-                                                                  context)
-                                                              .showSnackBar(
-                                                                  const SnackBar(
-                                                                      content: Text(
-                                                                          "Data gagal disimpan")));
-                                                        }
-                                                      });
-                                                      // Navigator.of(context).pop();
-                                                    },
-                                                    child: Text('Edit'),
-                                                  ),
-                                                ],
-                                              );
-                                            },
-                                          );
-                                        },
-                                        child: Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Text(
-                                              'Edit',
-                                              style: TextStyle(fontSize: 14),
-                                            ),
-                                          ],
-                                        ),
-                                        style: ElevatedButton.styleFrom(
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius: BorderRadius
-                                                  .zero, // Membuat tombol berbentuk kotak
-                                            ),
-                                            foregroundColor: Colors.black,
-                                            backgroundColor:
-                                                Colors.yellow, // Text color
-                                            minimumSize: Size(10, 30)),
-                                      ),
-                              ],
-                            ),
-                            Row(
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.all(8.0),
-                                  child: Text(
-                                    "Pengirim                   : ",
-                                    style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                                Text(
-                                  widget.ListData['deliver_by'],
-                                  style: TextStyle(fontSize: 14),
-                                ),
-                                const SizedBox(width: 10.0),
-                                (widget.ListData['foto_resi'] != "")
-                                    ? Text("")
-                                    : ElevatedButton(
-                                        onPressed: () {
-                                          // _showAlertDialog('Edit Pengirim',
-                                          //     widget.ListData['deliver_by']);
-                                          showDialog(
-                                            context: context,
-                                            builder: (BuildContext context) {
-                                              return AlertDialog(
-                                                title: Text('Edit'),
-                                                content:
-                                                    DropdownButtonFormField<
-                                                        String>(
-                                                  hint: Text(
-                                                      '-- Pilih Driver --'),
-                                                  value: _selectedOptionDriver,
-                                                  onChanged:
-                                                      (String? newValue) async {
-                                                    _selectedOptionDriver =
-                                                        newValue;
-                                                    print("driver : " +
-                                                        newValue!);
-                                                    //   _update_pengirim()
-                                                    //     .then((newValue) {
-                                                    //   if (newValue) {
-                                                    //     Navigator
-                                                    //         .pushReplacementNamed(
-                                                    //             context,
-                                                    //             "/delivery_status_list");
-                                                    //     // ScaffoldMessenger.of(context).showSnackBar(
-                                                    //     //     const SnackBar(content: Text("Data berhasil diupdate!")));
-                                                    //     // final snackBar =
-                                                    //     //     SnackBar(
-                                                    //     //   content: Text(
-                                                    //     //       'Data berhasil disimpan'),
-                                                    //     //   action:
-                                                    //     //       SnackBarAction(
-                                                    //     //     label: 'Kembali',
-                                                    //     //     onPressed: () {
-                                                    //     //       // Tindakan untuk kembali ke screen sebelumnya
-                                                    //     //       // Navigator.pop(context);
-                                                    //     //       Navigator
-                                                    //     //           .pushReplacementNamed(
-                                                    //     //               context,
-                                                    //     //               "/delivery_status_list");
-                                                    //     //       setState(() {});
-                                                    //     //     },
-                                                    //     //   ),
-                                                    //     // );
-
-                                                    //     // Navigator.of(context)
-                                                    //     //     .pop();
-
-                                                    //     // // Menampilkan snackbar
-                                                    //     // ScaffoldMessenger.of(
-                                                    //     //         context)
-                                                    //     //     .showSnackBar(
-                                                    //     //         snackBar);
-                                                    //   } else {
-                                                    //     ScaffoldMessenger.of(
-                                                    //             context)
-                                                    //         .showSnackBar(
-                                                    //             const SnackBar(
-                                                    //                 content: Text(
-                                                    //                     "Data gagal disimpan")));
-                                                    //   }
-                                                    // });
-                                                  },
-                                                  items: _items.map<
-                                                          DropdownMenuItem<
-                                                              String>>(
-                                                      (String value) {
-                                                    return DropdownMenuItem<
-                                                        String>(
-                                                      value: value,
-                                                      child: Text(
-                                                          value.replaceAll(
-                                                              '/', ' ')),
-                                                    );
-                                                  }).toList(),
-                                                ),
-                                                actions: <Widget>[
-                                                  TextButton(
-                                                    onPressed: () {
-                                                      // _update_pengirim();
-                                                      // Navigator.of(context).pop();
-
-                                                      _update_pengirim()
-                                                          .then((value) {
-                                                        if (value) {
-                                                          Navigator
-                                                              .pushReplacementNamed(
-                                                                  context,
-                                                                  "/delivery_status_list");
-                                                          // ScaffoldMessenger.of(context).showSnackBar(
-                                                          //     const SnackBar(content: Text("Data berhasil diupdate!")));
-                                                          // final snackBar =
-                                                          //     SnackBar(
-                                                          //   content: Text(
-                                                          //       'Data berhasil disimpan'),
-                                                          //   action:
-                                                          //       SnackBarAction(
-                                                          //     label: 'Kembali',
-                                                          //     onPressed: () {
-                                                          //       // Tindakan untuk kembali ke screen sebelumnya
-                                                          //       // Navigator.pop(context);
-                                                          //       Navigator
-                                                          //           .pushReplacementNamed(
-                                                          //               context,
-                                                          //               "/delivery_status_list");
-                                                          //       setState(() {});
-                                                          //     },
-                                                          //   ),
-                                                          // );
-
-                                                          // Navigator.of(context)
-                                                          //     .pop();
-
-                                                          // // Menampilkan snackbar
-                                                          // ScaffoldMessenger.of(
-                                                          //         context)
-                                                          //     .showSnackBar(
-                                                          //         snackBar);
-                                                        } else {
-                                                          ScaffoldMessenger.of(
-                                                                  context)
-                                                              .showSnackBar(
-                                                                  const SnackBar(
-                                                                      content: Text(
-                                                                          "Data gagal disimpan")));
-                                                        }
-                                                      });
-                                                    },
-                                                    child: Text('Edit'),
-                                                  ),
-                                                ],
-                                              );
-                                            },
-                                          );
-                                        },
-                                        child: Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.center,
-                                          children: [
-                                            Text(
-                                              'Edit',
-                                              style: TextStyle(fontSize: 14),
-                                            ),
-                                          ],
-                                        ),
-                                        style: ElevatedButton.styleFrom(
-                                            shape: RoundedRectangleBorder(
-                                              borderRadius: BorderRadius
-                                                  .zero, // Membuat tombol berbentuk kotak
-                                            ),
-                                            foregroundColor: Colors.black,
-                                            backgroundColor:
-                                                Colors.yellow, // Text color
-                                            minimumSize: Size(10, 30)),
-                                      ),
-                                // ),
-                              ],
-                            ),
-                            Row(
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.all(8.0),
-                                  child: Text(
-                                    "Alamat                       : ",
-                                    style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Text(
-                                    widget.ListData['alamat'],
-                                    style: TextStyle(fontSize: 14),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Row(
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.all(8.0),
-                                  child: Text(
-                                    "Notes                         : ",
-                                    style: TextStyle(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.bold),
-                                  ),
-                                ),
-                                Text(
-                                  widget.ListData['notes'],
-                                  style: TextStyle(fontSize: 14),
-                                ),
-                              ],
                             ),
                           ],
                         ),
                       ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            Form(
-                key: formkey,
-                child: Container(
-                  // height: 500,
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(children: [
-                    // SizedBox(height: 16.0),
-                    (widget.ListData['foto_resi'] != "")
-                        ? Text("")
-                        : ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.yellow,
-                              // shape: RoundedRectangleBorder(
-                              //   borderRadius: BorderRadius.circular(12),
-                              // ),
-                              padding: EdgeInsets.symmetric(
-                                  horizontal: 24.0, vertical: 12.0),
-                            ),
-                            onPressed: () {
-                              _openCamera();
-                            },
-                            icon:
-                                Icon(Icons.camera_alt), // Ikon pemindai kode QR
-                            label: Text('Upload Resi'), // Teks di dalam tombol
-                          ),
-                    SizedBox(height: 16.0),
-                    _image == null
-                        ? Text('')
-                        : SizedBox(
-                            // width: 200,
-                            height: 200,
-                            child: Image.file(
-                              _image!,
-                              // fit: BoxFit.cover, // Contoh penggunaan BoxFit
-                            ),
-                          ),
-                    _image != null || widget.ListData['foto_resi'] == ""
-                        ? Text('')
-                        : Image.network(
-                            _imageUrl!,
-                            // width: 200.0,
-                            height: 200.0,
-                            // fit: BoxFit.cover,
-                          ),
-                    const SizedBox(height: 16.0),
-                    // TextFormField(
-                    //   focusNode: _textFieldFocusNode,
-                    //   controller: no_resi,
-                    //   decoration: const InputDecoration(
-                    //       labelText: "No. Resi",
-                    //       border: OutlineInputBorder(
-                    //         borderRadius:
-                    //             BorderRadius.all(Radius.circular(10.0)),
-                    //       )),
-                    //   // validator: (value) {
-                    //   //   if (value == null || value.isEmpty) {
-                    //   //     return "No. Resi tidak boleh kosong";
-                    //   //   }
-                    //   // },
-                    // ),
-                    SizedBox(height: 16.0),
-                    (widget.ListData['foto_resi'] != "")
-                        ? Text("")
-                        : ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.blue,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              minimumSize: Size(400, 40),
-                            ),
-                            onPressed: () {
-                              if (formkey.currentState!.validate()) {
-                                _image == null
-                                    ? _showAlertDialog(
-                                        'Info', 'Harap upload ulang foto resi!')
-                                    : _update().then((value) {
-                                        if (value) {
-                                          _showSnackbarAndRedirect(context);
-                                          // ScaffoldMessenger.of(context).showSnackBar(
-                                          //     const SnackBar(content: Text("Data berhasil diupdate!")));
-                                          // final snackBar = SnackBar(
-                                          //   content:
-                                          //       Text('Data berhasil disimpan'),
-                                          //   action: SnackBarAction(
-                                          //     label: 'Kembali',
-                                          //     onPressed: () {
-                                          //       // Tindakan untuk kembali ke screen sebelumnya
-                                          //       // Navigator.pop(context);
-                                          //       Navigator.pushReplacementNamed(
-                                          //           context,
-                                          //           "/delivery_status_list");
-                                          //       setState(() {});
-                                          //     },
-                                          //   ),
-                                          // );
 
-                                          // // Menampilkan snackbar
-                                          // ScaffoldMessenger.of(context)
-                                          //     .showSnackBar(snackBar);
-                                        } else {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(const SnackBar(
-                                                  content: Text(
-                                                      "Data gagal disimpan")));
-                                        }
-                                      });
-                              }
-                            },
-                            child: _isButtonDisabled
-                                ? CircularProgressIndicator(
-                                    color: Colors
-                                        .white) // Menampilkan indikator proses
-                                : Text(
-                                    'Selesai Pengiriman',
-                                    style: TextStyle(color: Colors.white),
-                                  ),
-                          )
-                  ]),
-                )),
-          ]),
+                    const SizedBox(height: 20),
+
+                    if (widget.ListData['foto_resi'] == "")
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF73461A),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            elevation: 2,
+                          ),
+                          onPressed: () {
+                            if (formkey.currentState!.validate()) {
+                              _image == null
+                                  ? _showAlertDialog('Info', 'Harap upload foto resi!')
+                                  : _update().then((value) {
+                                      if (value) {
+                                        _showSnackbarAndRedirect(context);
+                                      } else {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          const SnackBar(content: Text("Data gagal disimpan")),
+                                        );
+                                      }
+                                    });
+                            }
+                          },
+                          child: _isButtonDisabled
+                              ? const CircularProgressIndicator(color: Colors.white)
+                              : const Text(
+                                  'Selesai Pengiriman',
+                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                                ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
+    );
+  }
+
+  Widget _buildDetailRow({
+    required String label,
+    required String value,
+    bool showEdit = false,
+    VoidCallback? onEdit,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 90,
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey),
+          ),
+        ),
+        const Text(" : ", style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.grey)),
+        Expanded(
+          child: Text(
+            value.isEmpty ? "-" : value,
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.black87),
+          ),
+        ),
+        if (showEdit && onEdit != null) ...[
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: onEdit,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFFCA9B68),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Text(
+                'Edit',
+                style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

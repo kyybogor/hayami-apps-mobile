@@ -1,13 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter_barcode_scanner_plus/flutter_barcode_scanner_plus.dart';
 import 'package:hayami_apps/login_screen.dart';
 import 'package:http/http.dart' as http;
-import 'main.dart';
-import 'inbound_todo_list.dart';
-import 'detail_inbound.dart';
-import 'package:flutter_barcode_scanner/flutter_barcode_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class EditStockLocation extends StatefulWidget {
@@ -40,7 +35,6 @@ class _EditStockLocationState extends State<EditStockLocation> {
 
   final formkey = GlobalKey<FormState>();
 
-  FocusNode? _textFieldFocusNode;
   FocusNode _focusNode = FocusNode();
 
   bool _isButtonDisabled = false;
@@ -51,10 +45,12 @@ class _EditStockLocationState extends State<EditStockLocation> {
   Future scanbarcode() async {
     getcode = await FlutterBarcodeScanner.scanBarcode(
         "#009922", "CANCEL", true, ScanMode.DEFAULT);
-    setState(() {
-      code = getcode;
-      lokasi_tujuan.text = code;
-    });
+    if (getcode != "-1" && getcode.isNotEmpty) {
+      setState(() {
+        code = getcode;
+        lokasi_tujuan.text = code;
+      });
+    }
   }
 
   @override
@@ -62,14 +58,7 @@ class _EditStockLocationState extends State<EditStockLocation> {
     getQtyLocated();
     _loadUserData();
     super.initState();
-    // _textFieldFocusNode = FocusNode();
-    // Memfokuskan TextFormField saat inisialisasi
-    // WidgetsBinding.instance.addPostFrameCallback((_) {
-    //   FocusScope.of(context).requestFocus(_textFieldFocusNode);
-    // });
   }
-
-  String _selectedSuggestion = '5A';
 
   TextEditingController sku = TextEditingController();
   TextEditingController located = TextEditingController();
@@ -78,18 +67,96 @@ class _EditStockLocationState extends State<EditStockLocation> {
   TextEditingController pcs_sumber = TextEditingController();
   TextEditingController lokasi_tujuan = TextEditingController();
   TextEditingController qty_tujuan = TextEditingController();
-  TextEditingController lusin_tujuan = TextEditingController();
   TextEditingController pcs_tujuan = TextEditingController();
   TextEditingController scan_zebra = TextEditingController();
 
-  // String code = "";
-  // String getcode = "";
+  String get_lusin = "";
+  String get_pcs = "";
 
-  String result_barcode = "";
-  String barcode_strip = "";
-  String barcode_no_strip = "";
+  Future getQtyLocated() async {
+    final uri = Uri.http(
+        'hayami.id/apps/erp',
+        '/api-hayami/get_qty_located.php',
+        {"sku": (widget.ListData['sku'] ?? '').toString(), "located": (widget.ListData['located'] ?? '').toString()});
+    final response =
+        await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
 
-  String result_update = "";
+    if (response.statusCode == 200) {
+      setState(() {
+        print(response.body);
+        final data = json.decode(response.body);
+        if (data != null) {
+          get_lusin = (data['lusin'] ?? '0').toString();
+          get_pcs = (data['pcs'] ?? data['qty_pcs'] ?? '0').toString();
+        }
+      });
+    } else {
+      print("error loading qty located");
+    }
+  }
+
+  Future<Map<String, dynamic>> _move() async {
+    setState(() {
+      _isButtonDisabled = true;
+    });
+
+    qty_tujuan.text = pcs_tujuan.text;
+
+    try {
+      final response = await http.post(
+          Uri.parse("https://hayami.id/apps/erp/api-hayami/edit_stock_located.php"),
+          body: {
+            'sku': sku.text,
+            'located': located.text,
+            'qty': qty.text,
+            'lokasi_tujuan': lokasi_tujuan.text,
+            'qty_tujuan': qty_tujuan.text,
+            'pcs_tujuan': pcs_tujuan.text,
+            'user': _id_user ?? '',
+          });
+
+      setState(() {
+        _isButtonDisabled = false;
+      });
+
+      if (response.statusCode == 200) {
+        print(response.body);
+        final res = json.decode(response.body);
+        if (res['pesan'] == 'Sukses') {
+          return {'success': true, 'message': 'Sukses'};
+        } else {
+          return {'success': false, 'message': res['error'] ?? 'Data gagal disimpan'};
+        }
+      }
+    } catch (e) {
+      print(e);
+    }
+
+    setState(() {
+      _isButtonDisabled = false;
+    });
+    return {'success': false, 'message': 'Terjadi kesalahan koneksi server'};
+  }
+
+  @override
+  void dispose() {
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _showSnackbarAndRedirect(BuildContext context) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Sukses, Data berhasil dipindahkan!'),
+        duration: Duration(seconds: 2),
+        backgroundColor: Color(0xFF73461A),
+      ),
+    );
+
+    Future.delayed(const Duration(seconds: 2), () {
+      Navigator.pushReplacementNamed(context, "/move_stock_location");
+    });
+  }
 
   void _onTextChanged(String code) async {
     setState(() {
@@ -99,393 +166,296 @@ class _EditStockLocationState extends State<EditStockLocation> {
     _focusNode.unfocus();
   }
 
-  String get_lusin = "";
-  String get_pcs = "";
-
-  Future getQtyLocated() async {
-    final uri = Uri.http(
-        'hayami.id',
-        '/apps/erp/api-hayami-dev/get_qty_located.php',
-        {"sku": widget.ListData['sku'], "located": widget.ListData['located']});
-    final response =
-        await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
-
-    if (response.statusCode == 200) {
-      setState(() {
-        print(response.body);
-        final data = json.decode(response.body);
-        get_lusin = data['lusin'].toString();
-        get_pcs = data['pcs'].toString();
-        return json.decode(response.body);
-      });
-    } else {
-      print("error");
-      // throw Exception('Failed to load data');
-    }
-  }
-
-  Future _move() async {
-    setState(() {
-      _isButtonDisabled = true; // Menonaktifkan tombol
-    });
-
-    final response = await http.post(
-        Uri.parse(
-            "https://hayami.id/apps/erp/api-hayami-dev/edit_stock_located.php"),
-        body: {
-          'sku': sku.text,
-          'located': located.text,
-          'qty': qty.text,
-          'lokasi_tujuan': lokasi_tujuan.text,
-          'qty_tujuan': qty_tujuan.text,
-          'pcs_tujuan': pcs_tujuan.text,
-          'user': _id_user,
-        });
-    if (response.statusCode == 200) {
-      print(response.body);
-      setState(() {
-        _isButtonDisabled = false; // Menonaktifkan tombol
-      });
-      return true;
-    }
-
-    return false;
-  }
-
-  @override
-  void dispose() {
-    _focusNode.dispose();
-    // scan_zebra.dispose();
-    super.dispose();
-  }
-
-  // Future getresultbarcode() async {
-
-  //   final uri = Uri.http('hayami.id', '/apps/erp/api-hayami-dev/get_results_barcode.php', {"code" : code} );
-  //   final response = await http.get(uri,headers: {"Access-Control-Allow-Origin": "*"});
-
-  //   if (response.statusCode == 200) {
-
-  //     Map<String, dynamic> result = jsonDecode(response.body);
-
-  //     result_barcode = result['jenis_barcode'];
-
-  //     print(result_barcode);
-
-  //     // return json.decode(response.body);
-
-  //   } else {
-  //     throw Exception('Failed to get data');
-  //   }
-  // }
-
-  void _showAlertDialog(String title, String message) {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          title: Text(title),
-          content: Text(message),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-              },
-              child: Text('OK'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  void _showSnackbarAndRedirect(BuildContext context) {
-    // Tampilkan Snackbar
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Sukses, Data berhasil di simpan!'),
-        duration: Duration(seconds: 2), // Snackbar akan tampil selama 2 detik
-      ),
-    );
-
-    // Tunggu selama 2 detik sebelum melakukan navigasi
-    Future.delayed(Duration(seconds: 2), () {
-      // Navigator.pop(context);
-      Navigator.pushReplacementNamed(context, "/move_stock_location");
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
-    // double get_lusin = double.parse(widget.ListData['qty']) % 12;
+    sku.text = (widget.ListData['sku_view'] ?? widget.ListData['sku'] ?? '').toString();
+    located.text = (widget.ListData['located'] ?? '').toString();
+    String pcsVal = (widget.ListData['pcs'] ?? widget.ListData['qty'] ?? '0').toString();
+    qty.text = pcsVal;
+    lusin_sumber.text = "0";
+    pcs_sumber.text = pcsVal;
+    if (pcs_tujuan.text.isEmpty) {
+      pcs_tujuan.text = pcsVal;
+      qty_tujuan.text = pcsVal;
+    }
 
-    (widget.ListData['sku_view'] == null)
-        ? sku.text = widget.ListData['sku']
-        : sku.text = widget.ListData['sku_view'];
-
-    // sku.text = widget.ListData['sku_view'];
-    located.text = widget.ListData['located'];
-    qty.text = widget.ListData['qty'];
-    lusin_sumber.text = widget.ListData['lusin'];
-    pcs_sumber.text = widget.ListData['pcs'];
-    // qty_tujuan.text = get_lusin;
-    // pcs_tujuan.text = get_pcs;
-    qty_tujuan.text = widget.ListData['lusin'];
-    pcs_tujuan.text = widget.ListData['pcs'];
-    // qty_tujuan.text = widget.ListData['qty'];
-    // lusin_tujuan.text = get_lusin.toString();
+    String skuDisplay = sku.text.isNotEmpty ? sku.text : '-';
+    String locatedDisplay = located.text.isNotEmpty ? located.text : '-';
 
     return Scaffold(
+      backgroundColor: const Color(0xFFFAF7F2),
       appBar: AppBar(
-        title: const Text("Move Stock Location"),
+        title: const Text(
+          "Pindahkan Stok",
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: const Color(0xFF73461A),
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
       body: SingleChildScrollView(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 16.0, top: 8.0),
-              child: SizedBox(
-                  child: Column(
-                children: [
-                  (widget.ListData['sku_view'] == null)
-                      ? Text("SKU                : " + widget.ListData['sku'],
-                          style: TextStyle(fontSize: 14))
-                      : Text(
-                          "SKU                : " + widget.ListData['sku_view'],
-                          style: TextStyle(fontSize: 14))
-                ],
-              )),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(left: 16.0),
-              child: SizedBox(
-                  child: Column(
-                children: [
-                  Text("Location        : " + widget.ListData['located'],
-                      style: TextStyle(fontSize: 14)),
-                ],
-              )),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(left: 16.0),
-              child: SizedBox(
-                  child: Column(
-                children: [
-                  Text(
-                      "Qty                 : " +
-                          widget.ListData['lusin'] +
-                          " Lusin " +
-                          widget.ListData['pcs'] +
-                          " Pcs",
-                      style: TextStyle(fontSize: 14)),
-                ],
-              )),
-            ),
-            Form(
-                key: formkey,
-                child: Container(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(children: [
-                    // TextFormField(
-                    //   controller: sku,
-                    //   decoration: const InputDecoration(
-                    //       labelText: "SKU",
-                    //       border: OutlineInputBorder(
-                    //         borderRadius: BorderRadius.all(
-                    //           Radius.circular(10.0),
-                    //         ),
-                    //       )),
-                    //   readOnly: true,
-                    //   maxLines: null,
-                    // ),
-                    // const SizedBox(height: 16.0),
-                    // TextFormField(
-                    //   controller: located,
-                    //   decoration: const InputDecoration(
-                    //       labelText: "Sumber",
-                    //       border: OutlineInputBorder(
-                    //         borderRadius: BorderRadius.all(
-                    //           Radius.circular(10.0),
-                    //         ),
-                    //       )),
-                    //   readOnly: true,
-                    //   maxLines: null,
-                    // ),
-                    // const SizedBox(height: 16.0),
-                    // Row(
-                    //   children: [
-                    //     Expanded(
-                    //       child: Padding(
-                    //         padding: const EdgeInsets.only(right: 8.0),
-                    //         child: TextFormField(
-                    //           controller: lusin_sumber,
-                    //           decoration: const InputDecoration(
-                    //               labelText: "Qty Sumber (Lusin)",
-                    //               border: OutlineInputBorder(
-                    //                 borderRadius: BorderRadius.all(
-                    //                   Radius.circular(10.0),
-                    //                 ),
-                    //               )),
-                    //           readOnly: true,
-                    //           maxLines: null,
-                    //         ),
-                    //       ),
-                    //     ),
-                    //     Expanded(
-                    //       child: TextFormField(
-                    //         controller: pcs_sumber,
-                    //         decoration: const InputDecoration(
-                    //             labelText: "Qty Sumber (Pcs)",
-                    //             border: OutlineInputBorder(
-                    //               borderRadius: BorderRadius.all(
-                    //                 Radius.circular(10.0),
-                    //               ),
-                    //             )),
-                    //         readOnly: true,
-                    //         maxLines: null,
-                    //       ),
-                    //     ),
-                    //   ],
-                    // ),
-                    const SizedBox(height: 16.0),
-                    TextFormField(
-                      focusNode: _focusNode,
-                      controller: scan_zebra,
-                      onChanged: _onTextChanged,
-                      decoration: const InputDecoration(
-                          filled: true,
-                          fillColor: Colors.yellow,
-                          hintText: 'Tap & Scan Tujuan Rak Disini!',
-                          // labelText: "Scan Disini!",
-                          border: OutlineInputBorder(
-                            borderRadius:
-                                BorderRadius.all(Radius.circular(10.0)),
-                          )),
-                      // validator: (value) {
-                      //   if (value == null || value.isEmpty) {
-                      //     return "Tujuan Rak tidak boleh kosong!";
-                      //   }
-                      // },
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Product & Location Summary Card
+              Container(
+                padding: const EdgeInsets.all(16.0),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
                     ),
-                    const SizedBox(height: 16.0),
-                    TextFormField(
-                      controller: lokasi_tujuan,
-                      decoration: const InputDecoration(
-                          labelText: "Lokasi Tujuan",
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.all(
-                              Radius.circular(10.0),
-                            ),
-                          )),
-                      validator: (value) {
-                        if (value == null || value.isEmpty) {
-                          return "Tujuan Rak tidak boleh kosong";
-                        }
-                      },
-                      readOnly: true,
-                    ),
-                    const SizedBox(height: 16.0),
-                    Row(
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
                       children: [
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.only(right: 8.0),
-                            child: TextFormField(
-                              controller: qty_tujuan,
-                              keyboardType: TextInputType.numberWithOptions(
-                                  decimal: true),
-                              decoration: const InputDecoration(
-                                  labelText: "Qty Tujuan (Lusin)",
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.all(
-                                      Radius.circular(10.0),
-                                    ),
-                                  )),
-                            ),
-                          ),
+                        Icon(Icons.inventory_2_outlined, color: Color(0xFF73461A), size: 20),
+                        SizedBox(width: 8),
+                        Text(
+                          "Informasi Barang Asal",
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF73461A)),
                         ),
-                        Expanded(
-                          child: TextFormField(
-                            controller: pcs_tujuan,
-                            keyboardType:
-                                TextInputType.numberWithOptions(decimal: true),
-                            decoration: const InputDecoration(
-                                labelText: "Qty Tujuan (Pcs)",
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.all(
-                                    Radius.circular(10.0),
-                                  ),
-                                )),
-                          ),
-                        )
                       ],
                     ),
-                    const SizedBox(height: 16.0),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.blue,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                    const Divider(height: 20, color: Color(0xFFF0E5D8)),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(width: 100, child: Text("SKU", style: TextStyle(fontSize: 12, color: Colors.grey))),
+                        const Text(": ", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                        Expanded(child: Text(skuDisplay, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold))),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const SizedBox(width: 100, child: Text("Lokasi Asal", style: TextStyle(fontSize: 12, color: Colors.grey))),
+                        const Text(": ", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                        Expanded(
+                          child: Text(
+                            locatedDisplay,
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFF73461A)),
+                          ),
                         ),
-                        minimumSize: Size(400, 40),
-                      ),
-                      onPressed: () {
-                        if (formkey.currentState!.validate()) {
-                          _isButtonDisabled
-                          ? null
-                          :_move().then((value) {
-                            if (value) {
-                              _showSnackbarAndRedirect(context);
-                              // ScaffoldMessenger.of(context).showSnackBar(
-                              //     const SnackBar(content: Text("Data berhasil diupdate!")));
-                              // final snackBar = SnackBar(
-                              //   content: Text('Data berhasil disimpan'),
-                              //   action: SnackBarAction(
-                              //     label: 'Kembali',
-                              //     onPressed: () {
-                              //       // Tindakan untuk kembali ke screen sebelumnya
-                              //       Navigator.pushNamed(
-                              //           context, "/move_stock_location");
-                              //       // Navigator.pop(context);
-                              //       setState(() {});
-                              //     },
-                              //   ),
-                              // );
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const SizedBox(width: 100, child: Text("Stok Asal (PCS)", style: TextStyle(fontSize: 12, color: Colors.grey))),
+                        const Text(": ", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                        Expanded(
+                          child: Text(
+                            "$pcsVal PCS",
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Color(0xFFCA9B68)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
 
-                              // // Menampilkan snackbar
-                              // ScaffoldMessenger.of(context)
-                              //     .showSnackBar(snackBar);
-                            } else {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                      content: Text("Data gagal disimpan")));
-                            }
-                          });
-                        }
-                      },
-                      child: _isButtonDisabled
-                          ? CircularProgressIndicator(
-                              color:
-                                  Colors.white) // Menampilkan indikator proses
-                          : Text(
-                              'Pindahkan',
-                              style: TextStyle(color: Colors.white),
+              const SizedBox(height: 16),
+
+              // Destination Location & Qty Form Card
+              Container(
+                padding: const EdgeInsets.all(16.0),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Form(
+                  key: formkey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.edit_location_alt_outlined, color: Color(0xFF73461A), size: 20),
+                          SizedBox(width: 8),
+                          Text(
+                            "Form Tujuan Pemindahan",
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF73461A)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Zebra Scanner Input
+                      TextFormField(
+                        focusNode: _focusNode,
+                        controller: scan_zebra,
+                        onChanged: _onTextChanged,
+                        decoration: InputDecoration(
+                          hintText: 'Tap & Scan Tujuan Rak Disini!',
+                          hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
+                          prefixIcon: const Icon(Icons.qr_code_scanner_rounded, color: Color(0xFF73461A)),
+                          filled: true,
+                          fillColor: const Color(0xFFFAF3EB),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12.0),
+                            borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12.0),
+                            borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12.0),
+                            borderSide: const BorderSide(color: Color(0xFF73461A), width: 2),
+                          ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 14),
+
+                      // Lokasi Tujuan Display Field
+                      TextFormField(
+                        controller: lokasi_tujuan,
+                        readOnly: true,
+                        decoration: InputDecoration(
+                          labelText: "Lokasi Tujuan",
+                          labelStyle: const TextStyle(color: Color(0xFF73461A), fontSize: 13),
+                          filled: true,
+                          fillColor: const Color(0xFFFAF3EB),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12.0),
+                            borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12.0),
+                            borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                          ),
+                        ),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return "Tujuan Rak tidak boleh kosong!";
+                          }
+                          return null;
+                        },
+                      ),
+
+                      const SizedBox(height: 14),
+
+                      // Qty Tujuan (PCS) Field
+                      TextFormField(
+                        controller: pcs_tujuan,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (val) {
+                          qty_tujuan.text = val;
+                        },
+                        decoration: InputDecoration(
+                          labelText: "Jumlah Qty Dipindahkan (PCS)",
+                          labelStyle: const TextStyle(color: Color(0xFF73461A), fontSize: 13),
+                          filled: true,
+                          fillColor: const Color(0xFFFAF3EB),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12.0),
+                            borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12.0),
+                            borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12.0),
+                            borderSide: const BorderSide(color: Color(0xFF73461A), width: 2),
+                          ),
+                        ),
+                        validator: (value) {
+                          if (value == null || value.trim().isEmpty) {
+                            return "Jumlah Qty dipindahkan wajib diisi!";
+                          }
+                          double valNum = double.tryParse(value) ?? 0;
+                          if (valNum <= 0) {
+                            return "Jumlah Qty harus lebih dari 0!";
+                          }
+                          return null;
+                        },
+                      ),
+
+                      const SizedBox(height: 20),
+
+                      // Submit Button
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFF73461A),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
                             ),
-                    )
-                  ]),
-                )),
-          ],
+                            elevation: 2,
+                          ),
+                          onPressed: () {
+                            if (formkey.currentState!.validate()) {
+                              if (!_isButtonDisabled) {
+                                _move().then((res) {
+                                  if (res['success'] == true) {
+                                    _showSnackbarAndRedirect(context);
+                                  } else {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(res['message'] ?? "Data gagal disimpan!"),
+                                        backgroundColor: Colors.red,
+                                      ),
+                                    );
+                                  }
+                                });
+                              }
+                            }
+                          },
+                          icon: _isButtonDisabled
+                              ? const SizedBox.shrink()
+                              : const Icon(Icons.check_circle_outline_rounded, color: Colors.white, size: 20),
+                          label: _isButtonDisabled
+                              ? const SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                                )
+                              : const Text(
+                                  'PINDAHKAN STOK',
+                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                                ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: scanbarcode,
-        icon: Icon(Icons.qr_code_scanner),
-        label: Text('Scan Barcode'),
-        backgroundColor: Colors.yellow,
+        icon: const Icon(Icons.qr_code_scanner_rounded, color: Colors.white),
+        label: const Text('Scan Camera Rak', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        backgroundColor: const Color(0xFFCA9B68),
+        elevation: 3,
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
     );
   }
 }

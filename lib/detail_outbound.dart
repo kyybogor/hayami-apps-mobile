@@ -53,10 +53,8 @@ class _DetailOutboundState extends State<DetailOutbound> {
   }
 
   Future<List<dynamic>> getProductOutbound() async {
-    final uri = Uri.http(
-        'hayami.id',
-        '/apps/erp/api-hayami-dev/get_products_outbound.php',
-        {"no_outbound": widget.ListData['no_outbound'], "code": code});
+    final uri = Uri.parse(
+        'https://hayami.id/apps/erp/api-hayami/get_products_outbound.php?no_outbound=${widget.ListData['no_outbound']}&code=$code');
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
 
@@ -86,7 +84,7 @@ class _DetailOutboundState extends State<DetailOutbound> {
       _isButtonDisabled = true; // Menonaktifkan tombol
     });
 
-    var url = 'https://hayami.id/apps/erp/api-hayami-dev/edit_outbound.php';
+    var url = 'https://hayami.id/apps/erp/api-hayami/edit_outbound.php';
     final response = await http.post(Uri.parse(url), body: {
       'no_outbound': widget.ListData['no_outbound'],
     });
@@ -102,7 +100,7 @@ class _DetailOutboundState extends State<DetailOutbound> {
   }
 
   Future _pickSKU(String sku) async {
-    var url = 'https://hayami.id/apps/erp/api-hayami-dev/pick_sku_outbound.php';
+    var url = 'https://hayami.id/apps/erp/api-hayami/pick_sku_outbound.php';
     final response = await http.post(Uri.parse(url), body: {
       'no_outbound': widget.ListData['no_outbound'],
       'sku': sku,

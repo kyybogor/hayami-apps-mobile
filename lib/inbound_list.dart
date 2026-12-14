@@ -26,8 +26,8 @@ class _InboundListState extends State<InboundList> {
   }
 
   Future getInbound() async{
-    // var url = 'https://hayami.id/apps/erp/api-hayami-dev/api/get_inbound.php';
-    var url = 'https://hayami.id/apps/erp/api-hayami-dev/get_inbound.php';
+    // var url = 'https://hayami.id/apps/erp/api-hayami/api/get_inbound.php';
+    var url = 'https://hayami.id/apps/erp/api-hayami/get_inbound.php';
     var response = await http.get(Uri.parse(url));
     return json.decode(response.body);
     // if (response.statusCode == 200) {

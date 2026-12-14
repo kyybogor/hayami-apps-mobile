@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_barcode_scanner/flutter_barcode_scanner.dart';
+import 'package:flutter_barcode_scanner_plus/flutter_barcode_scanner_plus.dart';
 import 'package:hayami_apps/api_service.dart';
 import 'package:hayami_apps/db_helper.dart';
 import 'package:http/http.dart' as http;
@@ -31,17 +31,12 @@ class _AddPoState extends State<AddPo> {
   String getcode = "";
   String code = "";
 
-  // String _textFieldValue = '';
-
   TextEditingController customers_controller = TextEditingController();
   TextEditingController id_customer = TextEditingController();
   TextEditingController qty_order_input = TextEditingController();
   TextEditingController _paymentController = TextEditingController();
 
   String? _selectedOptionPayment;
-
-  // List<Map<String, dynamic>> _allData = [];
-  // List<Map<String, dynamic>> _filteredData = [];
 
   Map<int, TextEditingController> qtyOrderControllers = {};
 
@@ -68,27 +63,26 @@ class _AddPoState extends State<AddPo> {
     setState(() {
       _id_user = prefs.getString('id_user')!;
       _id_gudang = prefs.getString('id_gudang')!;
-      // _grup = prefs.getString('grup');
     });
   }
 
   late Future<List<String>> _data;
+  late Future<List<String>> _dataSku;
   List<String> _allItems = [];
   List<String> _filteredItems = [];
+  List<String> _allItemsSku = [];
+  List<String> _filteredItemsSku = [];
   final TextEditingController _customerController = TextEditingController();
+  final TextEditingController _skuController = TextEditingController();
 
   FocusNode? _textFieldFocusNode;
 
   @override
   void initState() {
-    // TODO: implement initState
     super.initState();
-    _loadUserData();
-    _loadData();
-    // data.forEach((item) {
-    //   qtyOrderControllers[item['id']] =
-    //       TextEditingController(text: item['qty_order'].toString());
-    // });
+    _loadUserData().then((_) {
+      _loadData();
+    });
     _getCust();
     _data = _getCust();
     _data.then((items) {
@@ -97,10 +91,17 @@ class _AddPoState extends State<AddPo> {
         _filteredItems = items;
       });
     });
-    // Add listener to the search controller to filter items based on input
+    _getSku();
+    _dataSku = _getSku();
+    _dataSku.then((items) {
+      setState(() {
+        _allItemsSku = items;
+        _filteredItemsSku = items;
+      });
+    });
     _customerController.addListener(_filterSuggestions);
+    _skuController.addListener(_filterSuggestionsSku);
     _textFieldFocusNode = FocusNode();
-    // Memfokuskan TextFormField saat inisialisasi
     WidgetsBinding.instance.addPostFrameCallback((_) {
       FocusScope.of(context).requestFocus(_textFieldFocusNode);
     });
@@ -117,32 +118,12 @@ class _AddPoState extends State<AddPo> {
   TextEditingController scan_barang_po = TextEditingController();
 
   void _onTextChanged(String code) async {
-    // setState(() {
-    //   code = getcode;
-    // });
-
-    // Periksa apakah jumlah karakter sudah mencapai 8
     if (code.length == 7 || code.length == 8) {
       setState(() {
         _fetchAndLoadData(code);
-
         scan_barang_po.text = "";
       });
-      // Jalankan aksi yang diinginkan setelah 8 karakter
     }
-
-    // print("id_cust : " + id_cust);
-    // if(code == ambil_code){
-    //   _showAlertDialog('Info', 'Barang ditemukan!');
-    // }else{
-    //   _showAlertDialog('Info', 'Barang tidak ditemukan!');
-    // }
-
-    // setState(() {
-    // print("id_cust : " + id_cust);
-    // code = id_cust;
-    // scan_zebra.text = "";
-    // });
   }
 
   void _loadData() async {
@@ -152,8 +133,9 @@ class _AddPoState extends State<AddPo> {
     setState(() {
       data = dbData;
       data.forEach((item) {
-        qtyOrderControllers[item['id']] =
-            TextEditingController(text: item['qty_order'].toString());
+        double q = double.tryParse(item['qty_order'].toString()) ?? 0.0;
+        String qText = (q % 1 == 0) ? q.toInt().toString() : q.toString();
+        qtyOrderControllers[item['id']] = TextEditingController(text: qText);
       });
     });
   }
@@ -186,23 +168,38 @@ class _AddPoState extends State<AddPo> {
         for (var item in apiData) {
           await dbHelper.insertData(table_po, item);
         }
-        // await dbHelper.insertData(item);
         _loadData();
       } else {
         print("Masuk else nih");
         try {
           await dbHelper.updateQtySkuExistPo(table_po, code);
-          // _showAlertDialog('Info', 'SKU ini sudah ada!');
           _loadData();
         } catch (e) {
           String errorMessage = 'Terjadi kesalahan.';
           if (e is Exception) {
-            errorMessage = e.toString(); // Ambil pesan dari exception
+            errorMessage = e.toString();
           }
           replaced_err = errorMessage.replaceAll('Exception: ', '');
           _showAlertDialog('Info', replaced_err);
         }
       }
+    } catch (e) {
+      print('Failed to fetch data: $e');
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _fetchAndLoadDataBySku(String sku) async {
+    await _fetchAndSaveDataBySku(sku);
+    return await dbHelper.getDataPo(table_po, _id_user);
+  }
+
+  Future<void> _fetchAndSaveDataBySku(String sku) async {
+    try {
+      final apiData = await apiService.fetchDataPoBySku(_id_user, sku);
+      for (var item in apiData) {
+        await dbHelper.insertData(table_po, item);
+      }
+      _loadData();
     } catch (e) {
       print('Failed to fetch data: $e');
     }
@@ -231,32 +228,13 @@ class _AddPoState extends State<AddPo> {
     });
 
     _fetchAndLoadData(code);
-
-    // final uri = Uri.http(
-    //     'hayami.id', '/apps/erp/api-hayami-dev/get_result_scan_po.php', {
-    //   "code": code,
-    // });
-    // final response =
-    //     await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
-
-    // if (response.statusCode == 200) {
-    //   // final data = response.body;
-    //   // print("data : " +data);
-    //   List<dynamic> data = json.decode(response.body);
-    //   setState(() {
-    //     _allData = data.map((item) => item as Map<String, dynamic>).toList();
-    //     _filteredData = _allData;
-    //   });
-    //   // setState(() {
-    //   // });
-    // }
   }
 
   Future getCustomer(String id_customer) async {
     print("id cust : " + id_customer);
     final uri = Uri.http(
-        'hayami.id',
-        '/apps/erp/api-hayami-dev/get_customer.php',
+        'hayami.id/apps/erp',
+        '/api-hayami/get_customer.php',
         {"id_customer": id_customer});
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
@@ -264,12 +242,6 @@ class _AddPoState extends State<AddPo> {
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
       print(data);
-      // final List<dynamic> data = json.decode(response.body);
-      // setState(() {
-      //   _customerOptions = data
-      //       .map((e) => e['nm_customer'].toString())
-      //       .toList(); // Adjust based on your API response
-      // });
     } else {
       throw Exception('Failed to load customer data');
     }
@@ -282,20 +254,27 @@ class _AddPoState extends State<AddPo> {
 
   Future<List<String>> _getCust() async {
     final response = await http.get(Uri.parse(
-        'https://hayami.id/apps/erp/api-hayami-dev/get_customer.php'));
+        'https://hayami.id/apps/erp/api-hayami/get_customer.php'));
 
     if (response.statusCode == 200) {
       List<dynamic> data = json.decode(response.body);
       return data
           .map((item) => item['nm_customer'].toString())
-          .toList(); // Misalnya 'name' adalah field yang diinginkan
-      // List<dynamic> data = json.decode(response.body);
-      // List<String> items =
-      //     data.map((item) => item['nm_customer'].toString()).toList();
+          .toList();
+    } else {
+      throw Exception('Failed to load data');
+    }
+  }
 
-      // setState(() {
-      //   _items = items;
-      // });
+  Future<List<String>> _getSku() async {
+    final response = await http.get(
+        Uri.parse('https://hayami.id/apps/erp/api-hayami/get_sku.php'));
+
+    if (response.statusCode == 200) {
+      List<dynamic> data = json.decode(response.body);
+      return data
+          .map((item) => item['sku'].toString())
+          .toList();
     } else {
       throw Exception('Failed to load data');
     }
@@ -310,8 +289,8 @@ class _AddPoState extends State<AddPo> {
   Future<void> getDetailCust(String id_customer) async {
     print("id cust : " + id_customer);
     final uri = Uri.http(
-        'hayami.id',
-        '/apps/erp/api-hayami-dev/get_detail_customer.php',
+        'hayami.id/apps/erp',
+        '/api-hayami/get_detail_customer.php',
         {"id_customer": id_customer});
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
@@ -319,7 +298,6 @@ class _AddPoState extends State<AddPo> {
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
       print(data);
-      // final List<dynamic> data = json.decode(response.body);
       setState(() {
         cust_name = data['nm_customer'];
         cust_address = data['address'];
@@ -341,7 +319,7 @@ class _AddPoState extends State<AddPo> {
     double totalQtyOrder = getTotalQtyOrder();
     double totalPrice = getTotalPrice();
     setState(() {
-      _isButtonDisabled = true; // Menonaktifkan tombol
+      _isButtonDisabled = true;
     });
 
     List<Map<String, dynamic>> orders = [];
@@ -374,30 +352,19 @@ class _AddPoState extends State<AddPo> {
     print(orders);
 
     var url =
-        'https://hayami.id/apps/erp/api-hayami-dev/add_purchase_order.php';
+        'https://hayami.id/apps/erp/api-hayami/add_purchase_order.php';
     final response = await http.post(Uri.parse(url),
-        // body: {
-        //   'id_cust': customers_controller.text,
-        //   'total_qty': totalQtyOrder.toString(),
-        //   'subtotal': totalPrice.toString(),
-        //   'diskon': _discountAmountController.text,
-        //   'total_harga': totalPrice.toString(),
-        //   'payment': _selectedOptionPayment,
-        //   // 'orders': orders,
-        //   'dibuat_oleh': _id_user
-        // }
         body: json.encode(data_post));
     if (response.statusCode == 200) {
       _deleteData(_id_user);
       print(response.body);
       setState(() {
-        _isButtonDisabled = false; // Menonaktifkan tombol
+        _isButtonDisabled = false;
       });
       return true;
     }
 
     return false;
-    // return json.decode(response.body);
   }
 
   void _showAlertDialog(String title, String message) {
@@ -405,14 +372,15 @@ class _AddPoState extends State<AddPo> {
       context: context,
       builder: (BuildContext context) {
         return AlertDialog(
-          title: Text(title),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(title, style: const TextStyle(color: Color(0xFF73461A), fontWeight: FontWeight.bold)),
           content: Text(message),
           actions: <Widget>[
             TextButton(
               onPressed: () {
                 Navigator.of(context).pop();
               },
-              child: Text('OK'),
+              child: const Text('OK', style: TextStyle(color: Color(0xFF73461A), fontWeight: FontWeight.bold)),
             ),
           ],
         );
@@ -431,7 +399,23 @@ class _AddPoState extends State<AddPo> {
       });
     } else {
       setState(() {
-        _filteredItems = []; // Clear suggestions if input length is less than 3
+        _filteredItems = [];
+      });
+    }
+  }
+
+  void _filterSuggestionsSku() {
+    final query = _skuController.text;
+
+    if (query.length >= 3) {
+      setState(() {
+        _filteredItemsSku = _allItemsSku
+            .where((item) => item.toLowerCase().contains(query.toLowerCase()))
+            .toList();
+      });
+    } else {
+      setState(() {
+        _filteredItemsSku = [];
       });
     }
   }
@@ -439,7 +423,22 @@ class _AddPoState extends State<AddPo> {
   double discount = 0.00;
 
   void _navigateToAdditionalDetails() {
+    if (_customerController.text.trim().isEmpty) {
+      _showAlertDialog('Peringatan', 'Customer belum dipilih!');
+      return;
+    }
+
+    if (data.isEmpty) {
+      _showAlertDialog('Peringatan', 'Daftar barang pesanan masih kosong!');
+      return;
+    }
+
     double totalQtyOrder = getTotalQtyOrder();
+    if (totalQtyOrder <= 0) {
+      _showAlertDialog('Peringatan', 'Jumlah total pesanan (Qty) tidak boleh 0!');
+      return;
+    }
+
     double totalPrice = getTotalPrice();
 
     List<Map<String, dynamic>> orders = [];
@@ -453,7 +452,6 @@ class _AddPoState extends State<AddPo> {
       });
     });
 
-    // if (formkey.currentState?.validate() ?? false) {
     Map<String, dynamic> formData = {
       'id_cust': _customerController.text,
       'total_qty': totalQtyOrder.toString(),
@@ -471,20 +469,18 @@ class _AddPoState extends State<AddPo> {
         builder: (context) => AdditionalForm(formData: formData),
       ),
     );
-    // }
   }
 
   void _showSnackbarAndRedirect(BuildContext context) {
-    // Tampilkan Snackbar
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      const SnackBar(
         content: Text('Sukses, Purchase Order berhasil dibuat!'),
-        duration: Duration(seconds: 2), // Snackbar akan tampil selama 2 detik
+        duration: Duration(seconds: 2),
+        backgroundColor: Color(0xFF73461A),
       ),
     );
 
-    // Tunggu selama 2 detik sebelum melakukan navigasi
-    Future.delayed(Duration(seconds: 2), () {
+    Future.delayed(const Duration(seconds: 2), () {
       Navigator.pushReplacementNamed(context, "/po_direct");
     });
   }
@@ -494,675 +490,446 @@ class _AddPoState extends State<AddPo> {
     double totalQtyOrder = getTotalQtyOrder();
     double totalPrice = getTotalPrice();
 
-    // Ensure items are properly converted to SearchFieldListItem<String>
     final suggestions = _filteredItems
+        .map((item) => SearchFieldListItem<String>(item))
+        .toList();
+    final suggestionsSku = _filteredItemsSku
         .map((item) => SearchFieldListItem<String>(item))
         .toList();
     var screenSize = MediaQuery.of(context).size;
 
-
     return Scaffold(
+      backgroundColor: const Color(0xFFFAF7F2),
       appBar: AppBar(
-        title: const Text("Add"),
+        title: const Text(
+          "Tambah Purchase Order",
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: const Color(0xFF73461A),
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
       body: SingleChildScrollView(
         key: formkey,
-        child: Form(
-            child: Container(
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Column(
-                children: [
-                  SizedBox(height: 20),
-                  Column(
-                    children: [
-                      Text(
-                        "Purchase Order",
-                        style: TextStyle(
-                            fontSize: 20.0, fontWeight: FontWeight.bold),
-                      )
-                    ],
-                  ),
-                  SizedBox(height: 20),
-                  Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: SearchField<String>(
-                        hint: 'Select Customer',
-                        controller: _customerController,
-                        suggestions: suggestions,
-                        onSuggestionTap: (suggestion) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                                content:
-                                    Text('Selected: ${suggestion.searchKey}')),
-                          );
-                        },
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return "Customer tidak boleh kosong";
-                          }
-                        },
-                      )),
-                  Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Row(
+              // Header Card
+              Container(
+                padding: const EdgeInsets.all(16.0),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.shopping_bag_outlined, color: Color(0xFF73461A), size: 22),
+                        SizedBox(width: 8),
+                        Text(
+                          "Form Order Baru",
+                          style: TextStyle(
+                            fontSize: 16.0,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF73461A),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    
+                    // Customer Search Field
+                    SearchField<String>(
+                      hint: 'Pilih Customer',
+                      controller: _customerController,
+                      suggestions: suggestions,
+                      searchInputDecoration: SearchInputDecoration(
+                        hintText: 'Pilih Customer',
+                        prefixIcon: const Icon(Icons.person_outline_rounded, color: Color(0xFF73461A)),
+                        filled: true,
+                        fillColor: const Color(0xFFFAF3EB),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.0),
+                          borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.0),
+                          borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.0),
+                          borderSide: const BorderSide(color: Color(0xFF73461A), width: 2),
+                        ),
+                      ),
+                      onSuggestionTap: (suggestion) {
+                        setState(() {
+                          _customerController.text = suggestion.searchKey;
+                        });
+                        getDetailCust(suggestion.searchKey);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Customer Dipilih: ${suggestion.searchKey}'),
+                            duration: const Duration(seconds: 1),
+                            backgroundColor: const Color(0xFF73461A),
+                          ),
+                        );
+                      },
+                      validator: (value) {
+                        if (value == null || value.isEmpty) {
+                          return "Customer tidak boleh kosong";
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 12),
+
+                    // SKU Search Field
+                    SearchField<String>(
+                      hint: 'Cari Berdasarkan SKU...',
+                      controller: _skuController,
+                      suggestions: suggestionsSku,
+                      searchInputDecoration: SearchInputDecoration(
+                        hintText: 'Cari Berdasarkan SKU...',
+                        prefixIcon: const Icon(Icons.inventory_2_outlined, color: Color(0xFF73461A)),
+                        filled: true,
+                        fillColor: const Color(0xFFFAF3EB),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.0),
+                          borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.0),
+                          borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12.0),
+                          borderSide: const BorderSide(color: Color(0xFF73461A), width: 2),
+                        ),
+                      ),
+                      onSuggestionTap: (suggestion) {
+                        _fetchAndLoadDataBySku(suggestion.searchKey);
+                        setState(() {
+                          _skuController.text = suggestion.searchKey;
+                        });
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('SKU Dipilih: ${suggestion.searchKey}'),
+                            duration: const Duration(seconds: 1),
+                            backgroundColor: const Color(0xFF73461A),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Scanner Section
+                    Row(
                       children: [
                         Expanded(
                           child: TextFormField(
                             focusNode: _textFieldFocusNode,
                             controller: scan_barang_po,
-                            // onChanged: _onTextChanged,
+                            onChanged: _onTextChanged,
                             onFieldSubmitted: (value) {
                               setState(() {
                                 _fetchAndLoadData(value);
-
                                 scan_barang_po.text = "";
                               });
-                              // print('Field submitted: $value');
                             },
                             keyboardType: TextInputType.number,
                             decoration: InputDecoration(
+                              hintText: 'Tap & Scan Disini!',
+                              hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
+                              prefixIcon: const Icon(Icons.qr_code_scanner_rounded, color: Color(0xFF73461A)),
                               suffixIcon: scan_barang_po.text.isNotEmpty
-                            ? IconButton(
-                                icon: Icon(Icons.clear),
-                                onPressed: () {
-                                  // Membersihkan teks di TextFormField
-                                  scan_barang_po.clear();
-
-                                  setState(() {
-                                    code = "";
-                                    // scan_zebra.text = "";
-                                  });
-                                },
-                              )
-                            : null,
-                                filled: true,
-                                // fillColor: Colors.yellow,
-                                hintText: 'Tap & Scan Disini!',
-                                border: OutlineInputBorder(
-                                  borderRadius:
-                                      BorderRadius.all(Radius.circular(10.0)),
-                                )),
+                                  ? IconButton(
+                                      icon: const Icon(Icons.clear_rounded, color: Colors.grey),
+                                      onPressed: () {
+                                        scan_barang_po.clear();
+                                        setState(() {
+                                          code = "";
+                                        });
+                                      },
+                                    )
+                                  : null,
+                              filled: true,
+                              fillColor: const Color(0xFFFAF3EB),
+                              contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12.0),
+                                borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12.0),
+                                borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12.0),
+                                borderSide: const BorderSide(color: Color(0xFF73461A), width: 2),
+                              ),
+                            ),
                           ),
                         ),
-                        SizedBox(
-                            width:
-                                10), // Menambahkan jarak antara TextFormField dan Button
+                        const SizedBox(width: 10),
                         ElevatedButton.icon(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.yellow,
+                            backgroundColor: const Color(0xFFCA9B68),
+                            elevation: 0,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            padding: EdgeInsets.symmetric(
-                                horizontal: 24.0, vertical: 12.0),
+                            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 14.0),
                           ),
                           onPressed: () {
                             scanbarcode();
                           },
-                          icon: Icon(Icons.qr_code_scanner),
-                          label: Text('Scan'),
+                          icon: const Icon(Icons.camera_alt_outlined, color: Colors.white, size: 18),
+                          label: const Text(
+                            'Scan',
+                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // Item Cards Section
+              ...data.map((item) {
+                double price = double.parse(item['price'].toString());
+                double total_price = double.parse(item['qty_order'].toString()) *
+                    double.parse(item['price'].toString());
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 12.0),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.03),
+                        blurRadius: 8,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14.0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // SKU Title & Delete Button
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                item['sku'],
+                                style: const TextStyle(
+                                  fontSize: 13.0,
+                                  fontWeight: FontWeight.bold,
+                                  color: Color(0xFF73461A),
+                                ),
+                              ),
+                            ),
+                            InkWell(
+                              onTap: () {
+                                setState(() {
+                                  _deleteDataPoSku(item['id']);
+                                });
+                              },
+                              child: const Padding(
+                                padding: EdgeInsets.all(2.0),
+                                child: Icon(
+                                  Icons.delete_outline_rounded,
+                                  color: Colors.redAccent,
+                                  size: 20,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Divider(height: 16, color: Color(0xFFF0E5D8)),
+
+                        // Available & Stepper Quantity & Subtotal
+                        Row(
+                          children: [
+                            // Available Stock Tag
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFAF3EB),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: const Color(0xFFE6D7C3)),
+                              ),
+                              child: Text(
+                                "Stok: ${item['qty_available']}",
+                                style: const TextStyle(
+                                  fontSize: 11.0,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF73461A),
+                                ),
+                              ),
+                            ),
+                            const Spacer(),
+
+                            // Stepper Controls (- Qty +)
+                            Container(
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFAF7F2),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: const Color(0xFFE6D7C3)),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                    padding: EdgeInsets.zero,
+                                    icon: const Icon(Icons.remove_rounded, size: 16, color: Color(0xFF73461A)),
+                                    onPressed: () {
+                                      double qty_remove = double.parse(item['qty_order'].toString());
+                                      setState(() {
+                                        qty_remove -= 1;
+                                        String qtyText = (qty_remove % 1 == 0)
+                                            ? qty_remove.toInt().toString()
+                                            : qty_remove.toString();
+                                        qtyOrderControllers[item['id']] =
+                                            TextEditingController(text: qtyText);
+
+                                        if (qty_remove < 0) {
+                                          _showAlertDialog('Info', 'Qty tidak boleh kurang dari 0!');
+                                          qtyOrderControllers[item['id']] =
+                                              TextEditingController(text: "0");
+                                        } else {
+                                          _updateData(item['id'], qty_remove);
+                                        }
+                                      });
+                                    },
+                                  ),
+                                  SizedBox(
+                                    width: 44,
+                                    child: TextFormField(
+                                      controller: qtyOrderControllers[item['id']],
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                                      keyboardType: TextInputType.number,
+                                      decoration: const InputDecoration(
+                                        isDense: true,
+                                        contentPadding: EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+                                        border: InputBorder.none,
+                                      ),
+                                      onChanged: (value) {
+                                        setState(() {
+                                          if (value == "") {
+                                            value = "0";
+                                          }
+                                          if (double.parse(value) >
+                                              double.parse(item['qty_available'])) {
+                                            _showAlertDialog('Info', 'Qty melebihi yang tersedia');
+                                            value = "0";
+                                          } else {
+                                            _updateData(item['id'], double.parse(value));
+                                          }
+                                        });
+                                      },
+                                    ),
+                                  ),
+                                  IconButton(
+                                    constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                    padding: EdgeInsets.zero,
+                                    icon: const Icon(Icons.add_rounded, size: 16, color: Color(0xFF73461A)),
+                                    onPressed: () {
+                                      double qty_add = double.parse(item['qty_order'].toString());
+                                      setState(() {
+                                        qty_add += 1;
+                                        String qtyText = (qty_add % 1 == 0)
+                                            ? qty_add.toInt().toString()
+                                            : qty_add.toString();
+                                        qtyOrderControllers[item['id']] =
+                                            TextEditingController(text: qtyText);
+
+                                        if (qty_add > double.parse(item['qty_available'])) {
+                                          _showAlertDialog('Info', 'Qty melebihi yang tersedia');
+                                          qtyOrderControllers[item['id']] =
+                                              TextEditingController(text: item['qty_available'].toString());
+                                        } else {
+                                          _updateData(item['id'], qty_add);
+                                        }
+                                      });
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+
+                        // Subtotal Text
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            "Rp ${NumberFormat.decimalPattern('id').format(total_price)}",
+                            style: const TextStyle(
+                              fontSize: 13.0,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFFCA9B68),
+                            ),
+                          ),
                         ),
                       ],
                     ),
                   ),
-                  ...data.map((item) {
-                    // qty_order.text = item['qty_order'].toString();
-                    // qty_order_input.text = item['qty_order'].toString();
-                    double price = double.parse(item['price'].toString());
-                    double total_price =
-                        double.parse(item['qty_order'].toString()) *
-                            double.parse(item['price'].toString());
-                    return Padding(
-                      padding: const EdgeInsets.all(2.0),
-                      child: Container(
-                        width: screenSize.width * 1,
-                        child: Card(
-                          color: Colors.white,
-                          child: Padding(
-                            padding: const EdgeInsets.all(8.0),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    children: [
-                                      Text(item['sku'],
-                                          style: TextStyle(fontSize: 11.0, fontWeight: FontWeight.bold)),
-                                      const SizedBox(
-                                        height: 5.0,
-                                      ),
-                                      Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            "Available : " +
-                                                item['qty_available'].toString(),
-                                            style: TextStyle(
-                                                fontSize: 10.0,
-                                                fontWeight: FontWeight.bold),
-                                          ),
-                                          IconButton(
-                                            icon: Icon(Icons.remove, size: 14),
-                                            onPressed: () {
-                                              double qty_remove = double.parse(
-                                                  item['qty_order'].toString());
-                                              setState(() {
-                                                qty_remove--;
-                                                // qtyOrderControllers[item['id']]
-                                                //     ?.text = qty_remove.toString();
-                                                qtyOrderControllers[item['id']] =
-                                                    TextEditingController(
-                                                        text:
-                                                            qty_remove.toString());
-                                
-                                                if (double.parse(
-                                                        qty_remove.toString()) <
-                                                    0) {
-                                                  _showAlertDialog('Info',
-                                                      'Qty tidak boleh kurang dari 0!');
-                                                  qtyOrderControllers[item['id']] =
-                                                      TextEditingController(
-                                                          text: "0");
-                                                } else {
-                                                  _updateData(
-                                                      item['id'],
-                                                      double.parse(
-                                                          qty_remove.toString()));
-                                                }
-                                              });
-                                            },
-                                          ),
-                                          Container(
-                                            width: 50,
-                                            child: TextFormField(
-                                              controller:
-                                                  qtyOrderControllers[item['id']],
-                                              // initialValue:
-                                              //     item['qty_order'].toString(),
-                                              keyboardType: TextInputType.number,
-                                              decoration: InputDecoration(
-                                                contentPadding:
-                                                    EdgeInsets.symmetric(
-                                                        horizontal: 8.0),
-                                                border: OutlineInputBorder(),
-                                                // isDense: true,
-                                              ),
-                                              onChanged: (value) {
-                                                setState(() {
-                                                  if (value == "") {
-                                                    value = "0";
-                                                  }
-                                                  if (double.parse(value) >
-                                                      double.parse(
-                                                          item['qty_available'])) {
-                                                    _showAlertDialog('Info',
-                                                        'Qty melebihi yang tersedia');
-                                                    value = "0";
-                                                  } else {
-                                                    _updateData(item['id'],
-                                                        double.parse(value));
-                                                  }
-                                                });
-                                              },
-                                            ),
-                                          ),
-                                          IconButton(
-                                            icon: Icon(Icons.add, size: 14),
-                                            onPressed: () {
-                                              double qty_add = double.parse(
-                                                  item['qty_order'].toString());
-                                              setState(() {
-                                                qty_add++;
-                                                // qtyOrderControllers[
-                                                //         item['id']] =
-                                                //     TextEditingController(
-                                                //         text: qty_add.toString());
-                                                // qtyOrderControllers[item['id']]
-                                                //     ?.text = "ASU";
-                                                qtyOrderControllers[item['id']] =
-                                                    TextEditingController(
-                                                        text: qty_add.toString());
-                                
-                                                if (double.parse(
-                                                        qty_add.toString()) >
-                                                    double.parse(
-                                                        item['qty_available'])) {
-                                                  _showAlertDialog('Info',
-                                                      'Qty melebihi yang tersedia');
-                                                  qtyOrderControllers[item['id']] =
-                                                      TextEditingController(
-                                                          text:
-                                                              item['qty_available']
-                                                                  .toString());
-                                                } else {
-                                                  _updateData(
-                                                      item['id'],
-                                                      double.parse(
-                                                          qty_add.toString()));
-                                                }
-                                              });
-                                            },
-                                          ),
-                                          // Text(
-                                          //   "Available : " +
-                                          //       item['qty_available'].toString(),
-                                          //   style: TextStyle(fontSize: 10.0),
-                                          // ),
-                                          const SizedBox(
-                                            width: 10.0,
-                                          ),
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              Text(
-                                                NumberFormat.decimalPattern('id')
-                                                    .format(total_price),
-                                                style: TextStyle(
-                                                    fontSize: 10.0,
-                                                    fontWeight: FontWeight.bold),
-                                              ),
-                                            ],
-                                          ),
-                                          Row(
-                                            mainAxisAlignment:
-                                                MainAxisAlignment.center,
-                                            children: [
-                                              IconButton(
-                                                color: Colors.red,
-                                                icon: Icon(Icons.highlight_remove,
-                                                    size: 16),
-                                                onPressed: () {
-                                                  setState(() {
-                                                    _deleteDataPoSku(item['id']);
-                                                    // item['qty_order']++;
-                                                    // item['totalPrice'] = item[
-                                                    //         'qtyOrder'] *
-                                                    //     50.0; // Contoh harga per unit
-                                                  });
-                                                },
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                  // child: Text(
-                                  //   "PIYAMA PANJANG PUTIH-785 DORAEMON KOTAK SALUR-S-M-L",
-                                  //   style: TextStyle(fontSize: 11.0),
-                                  // ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      minimumSize: Size(150, 40),
-                    ),
-                    onPressed: _navigateToAdditionalDetails,
-                    child: Text(
-                      "NEXT",
-                      style: TextStyle(color: Colors.white),
-                    ),
+                );
+              }).toList(),
+
+              const SizedBox(height: 16),
+
+              // Action Button NEXT
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF73461A),
+                  elevation: 2,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  // Stack(
-                  //   children: <Widget>[
-                  //     Align(
-                  //       alignment: Alignment.bottomRight,
-                  //       child: Padding(
-                  //         padding: const EdgeInsets.all(8.0),
-                  //         child: ElevatedButton(
-                  //           style: ElevatedButton.styleFrom(
-                  //             backgroundColor: Colors.blueGrey,
-                  //             shape: RoundedRectangleBorder(
-                  //               borderRadius: BorderRadius.circular(12),
-                  //             ),
-                  //             minimumSize: Size(150, 40),
-                  //           ),
-                  //           onPressed: () => showDialog(
-                  //             context: context,
-                  //             builder: (BuildContext context) {
-                  //               return AlertDialog(
-                  //                 title: Text("Add Diskon"),
-                  //                 content: Row(
-                  //                   crossAxisAlignment: CrossAxisAlignment
-                  //                       .start, // Align items at the top
-                  //                   children: [
-                  //                     Expanded(
-                  //                       flex: 2,
-                  //                       child: TextFormField(
-                  //                         controller:
-                  //                             _discountPercentController,
-                  //                         keyboardType: TextInputType.number,
-                  //                         decoration: InputDecoration(
-                  //                           labelText: 'Disc (%)',
-                  //                           border: OutlineInputBorder(),
-                  //                         ),
-                  //                         onChanged: (value) {
-                  //                           setState(() {
-                  //                             if (value == "") {
-                  //                               value = "0";
-                  //                             }
-                  //                             // discountPercent = double.tryParse(value) ?? 0;
-                  //                             double percentDiscount =
-                  //                                 (int.parse(value) / 100) *
-                  //                                     subtotal;
-                  //                             grandTotal =
-                  //                                 totalPrice - percentDiscount;
-                  //                             if (grandTotal < 0) {
-                  //                               grandTotal = 0;
-                  //                             }
-                  //                             // discount = double.parse(value);
-                  //                           });
-                  //                         },
-                  //                       ),
-                  //                     ),
-                  //                     SizedBox(
-                  //                         width:
-                  //                             16), // Space between dropdown and text field
-                  //                     Expanded(
-                  //                       flex: 3,
-                  //                       child: TextFormField(
-                  //                         controller: _discountAmountController,
-                  //                         keyboardType: TextInputType.number,
-                  //                         decoration: InputDecoration(
-                  //                           labelText: 'Disc (Rp.)',
-                  //                           border: OutlineInputBorder(),
-                  //                         ),
-                  //                         onChanged: (value) {
-                  //                           setState(() {
-                  //                             if (value == "") {
-                  //                               value = "0";
-                  //                             }
-                  //                             grandTotal = totalPrice -
-                  //                                 double.parse(value);
-                  //                             if (grandTotal < 0) {
-                  //                               grandTotal = 0;
-                  //                             }
-                  //                             discount = double.parse(value);
-                  //                           });
-                  //                         },
-                  //                       ),
-                  //                     ),
-                  //                   ],
-                  //                 ),
-                  //                 actions: <Widget>[
-                  //                   TextButton(
-                  //                     onPressed: () {
-                  //                       Navigator.of(context).pop();
-                  //                     },
-                  //                     child: Text('Save'),
-                  //                   ),
-                  //                 ],
-                  //               );
-                  //             },
-                  //           ),
-                  //           child: Text(
-                  //             "ADD DISKON",
-                  //             style: TextStyle(color: Colors.white),
-                  //           ),
-                  //         ),
-                  //       ),
-                  //     ),
-                  //   ],
-                  // ),
-                  // const SizedBox(
-                  //   height: 10.0,
-                  // ),
-                  // Padding(
-                  //   padding: const EdgeInsets.all(8.0),
-                  //   child: Row(
-                  //     crossAxisAlignment:
-                  //         CrossAxisAlignment.start, // Align items at the top
-                  //     children: [
-                  //       Expanded(
-                  //         flex: 2,
-                  //         child: TextFormField(
-                  //           controller: _discountPercentController,
-                  //           keyboardType: TextInputType.number,
-                  //           decoration: InputDecoration(
-                  //             labelText: 'Disc (%)',
-                  //             border: OutlineInputBorder(),
-                  //           ),
-                  //           onChanged: (value) {
-                  //             setState(() {
-                  //               if (value == "") {
-                  //                 value = "0";
-                  //               }
-                  //               // discountPercent = double.tryParse(value) ?? 0;
-                  //               double percentDiscount =
-                  //                   (int.parse(value) / 100) * subtotal;
-                  //               grandTotal = totalPrice - percentDiscount;
-                  //               if (grandTotal < 0) {
-                  //                 grandTotal = 0;
-                  //               }
-                  //               // discount = double.parse(value);
-                  //             });
-                  //           },
-                  //         ),
-                  //       ),
-                  //       SizedBox(
-                  //           width: 16), // Space between dropdown and text field
-                  //       Expanded(
-                  //         flex: 3,
-                  //         child: TextFormField(
-                  //           controller: _discountAmountController,
-                  //           keyboardType: TextInputType.number,
-                  //           decoration: InputDecoration(
-                  //             labelText: 'Disc (Rp.)',
-                  //             border: OutlineInputBorder(),
-                  //           ),
-                  //           onChanged: (value) {
-                  //             setState(() {
-                  //               if (value == "") {
-                  //                 value = "0";
-                  //               }
-                  //               grandTotal = totalPrice - double.parse(value);
-                  //               if (grandTotal < 0) {
-                  //                 grandTotal = 0;
-                  //               }
-                  //               discount = double.parse(value);
-                  //             });
-                  //           },
-                  //         ),
-                  //       ),
-                  //     ],
-                  //   ),
-                  // ),
-                  // Padding(
-                  //   padding: const EdgeInsets.all(8.0),
-                  //   child: Column(
-                  //     children: [
-                  //       Row(
-                  //         children: [
-                  //           Text(
-                  //             "Total Qty : $totalQtyOrder Lusin",
-                  //             style: TextStyle(
-                  //                 fontSize: 20.0, fontWeight: FontWeight.bold),
-                  //           ),
-                  //         ],
-                  //       ),
-                  //       Row(
-                  //         children: [
-                  //           Text(
-                  //             "Sub-Total : Rp." +
-                  //                 NumberFormat.decimalPattern('id')
-                  //                     .format(totalPrice),
-                  //             style: TextStyle(
-                  //                 fontSize: 20.0, fontWeight: FontWeight.bold),
-                  //           ),
-                  //         ],
-                  //       ),
-                  //       Row(
-                  //         children: [
-                  //           Text(
-                  //             "Discount : Rp." +
-                  //                 NumberFormat.decimalPattern('id')
-                  //                     .format((discount)),
-                  //             style: TextStyle(
-                  //                 fontSize: 20.0, fontWeight: FontWeight.bold),
-                  //           ),
-                  //         ],
-                  //       ),
-                  //       Row(
-                  //         children: [
-                  //           Text(
-                  //             "Grand Total : Rp." +
-                  //                 NumberFormat.decimalPattern('id')
-                  //                     .format((grandTotal)),
-                  //             style: TextStyle(
-                  //                 fontSize: 20.0, fontWeight: FontWeight.bold),
-                  //           ),
-                  //         ],
-                  //       ),
-                  //     ],
-                  //   ),
-                  // ),
-                  // const SizedBox(
-                  //   height: 10.0,
-                  // ),
-                  // Padding(
-                  //   padding: const EdgeInsets.all(8.0),
-                  //   child: Row(
-                  //     crossAxisAlignment:
-                  //         CrossAxisAlignment.start, // Align items at the top
-                  //     children: [
-                  //       Expanded(
-                  //         flex: 2,
-                  //         child: DropdownButtonFormField<String>(
-                  //           value: _selectedOptionPayment,
-                  //           decoration: InputDecoration(
-                  //             labelText: 'Payment',
-                  //             border: OutlineInputBorder(),
-                  //           ),
-                  //           items:
-                  //               <String>['Cash', 'Kredit'].map((String value) {
-                  //             return DropdownMenuItem<String>(
-                  //               value: value,
-                  //               child: Text(value),
-                  //             );
-                  //           }).toList(),
-                  //           onChanged: (String? newValue) {
-                  //             setState(() {
-                  //               _selectedOptionPayment = newValue!;
-                  //             });
-                  //           },
-                  //         ),
-                  //       ),
-                  //       SizedBox(
-                  //           width: 16), // Space between dropdown and text field
-                  //       Expanded(
-                  //         flex: 3,
-                  //         child: TextFormField(
-                  //           controller: _paymentController,
-                  //           keyboardType: TextInputType.number,
-                  //           decoration: InputDecoration(
-                  //             labelText: 'Enter Amount',
-                  //             border: OutlineInputBorder(),
-                  //           ),
-                  //         ),
-                  //       ),
-                  //     ],
-                  //   ),
-                  // ),
-                  // const SizedBox(
-                  //   height: 20.0,
-                  // ),
-                  // ElevatedButton(
-                  //   style: ElevatedButton.styleFrom(
-                  //     backgroundColor: Colors.green,
-                  //     shape: RoundedRectangleBorder(
-                  //       borderRadius: BorderRadius.circular(12),
-                  //     ),
-                  //     minimumSize: Size(200, 40),
-                  //   ),
-                  //   onPressed: () => _loadData(),
-                  //   child: Text(
-                  //     "NEXT",
-                  //     style: TextStyle(color: Colors.white),
-                  //   ),
-                  // ),
-                  // ElevatedButton(
-                  //   style: ElevatedButton.styleFrom(
-                  //     backgroundColor: Colors.green,
-                  //     shape: RoundedRectangleBorder(
-                  //       borderRadius: BorderRadius.circular(12),
-                  //     ),
-                  //     minimumSize: Size(200, 40),
-                  //   ),
-                  //   onPressed: () => _loadData(),
-                  //   child: Text(
-                  //     "LOAD DATA (TESTING)",
-                  //     style: TextStyle(color: Colors.white),
-                  //   ),
-                  // ),
-                  // ElevatedButton(
-                  //   style: ElevatedButton.styleFrom(
-                  //     backgroundColor: Colors.red,
-                  //     shape: RoundedRectangleBorder(
-                  //       borderRadius: BorderRadius.circular(12),
-                  //     ),
-                  //     minimumSize: Size(200, 40),
-                  //   ),
-                  //   onPressed: () => _deleteData(_id_user),
-                  //   child: Text(
-                  //     "HAPUS DATA (TESTING)",
-                  //     style: TextStyle(color: Colors.white),
-                  //   ),
-                  // ),
-                  // ElevatedButton(
-                  //   style: ElevatedButton.styleFrom(
-                  //     backgroundColor: Colors.blue,
-                  //     shape: RoundedRectangleBorder(
-                  //       borderRadius: BorderRadius.circular(12),
-                  //     ),
-                  //     minimumSize: Size(200, 40),
-                  //   ),
-                  //   onPressed: () {
-                  //     // if (formKey.currentState!.validate()) {
-                  //     _addPurchaseOrder().then((value) {
-                  //       if (value) {
-                  //         final snackBar = SnackBar(
-                  //           content:
-                  //               Text('Sukses, Purchase Order berhasil dibuat!'),
-                  //           action: SnackBarAction(
-                  //             label: 'Kembali',
-                  //             onPressed: () {
-                  //               // Tindakan untuk kembali ke screen sebelumnya
-                  //               // Navigator.pop(context);
-                  //               Navigator.pushReplacementNamed(
-                  //                   context, "/po_direct");
-                  //               setState(() {});
-                  //             },
-                  //           ),
-                  //         );
-                  //         ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                  //       }
-                  //     });
-                  //     // }
-                  //   },
-                  //   child: _isButtonDisabled
-                  //       ? CircularProgressIndicator(
-                  //           color: Colors.white) // Menampilkan indikator proses
-                  //       : Text(
-                  //           'SAVE PO',
-                  //           style: TextStyle(color: Colors.white),
-                  //         ),
-                  // )
-                ],
+                  minimumSize: const Size(double.infinity, 48),
+                ),
+                onPressed: _navigateToAdditionalDetails,
+                child: const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      "LANJUTKAN (SUMMARY)",
+                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                    SizedBox(width: 8),
+                    Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 18),
+                  ],
+                ),
               ),
+              const SizedBox(height: 24),
             ],
           ),
-        )),
+        ),
       ),
     );
   }
@@ -1187,17 +954,12 @@ class _AdditionalFormState extends State<AdditionalForm> {
   String getcode = "";
   String code = "";
 
-  // String _textFieldValue = '';
-
   TextEditingController customers_controller = TextEditingController();
   TextEditingController id_customer = TextEditingController();
   TextEditingController qty_order_input = TextEditingController();
   TextEditingController _paymentController = TextEditingController();
 
   String? _selectedOptionPayment;
-
-  // List<Map<String, dynamic>> _allData = [];
-  // List<Map<String, dynamic>> _filteredData = [];
 
   Map<int, TextEditingController> qtyOrderControllers = {};
 
@@ -1221,7 +983,6 @@ class _AdditionalFormState extends State<AdditionalForm> {
 
   int? _selectedOptionTop;
 
-  // Daftar pilihan untuk dropdown
   final List<int> _values = [0, 30, 60, 90];
 
   Future<void> _loadUserData() async {
@@ -1229,7 +990,6 @@ class _AdditionalFormState extends State<AdditionalForm> {
     setState(() {
       _id_user = prefs.getString('id_user')!;
       _id_gudang = prefs.getString('id_gudang')!;
-      // _grup = prefs.getString('grup');
     });
   }
 
@@ -1240,7 +1000,6 @@ class _AdditionalFormState extends State<AdditionalForm> {
 
   @override
   void initState() {
-    // TODO: implement initState
     super.initState();
     print("formdata awal");
     print(widget.formData);
@@ -1259,7 +1018,6 @@ class _AdditionalFormState extends State<AdditionalForm> {
         _filteredItems = items;
       });
     });
-    // Add listener to the search controller to filter items based on input
     _customerController.addListener(_filterSuggestions);
   }
 
@@ -1273,16 +1031,8 @@ class _AdditionalFormState extends State<AdditionalForm> {
 
   void _onTextChanged(String id_cust) async {
     print("id_cust : " + id_cust);
-    // if(code == ambil_code){
-    //   _showAlertDialog('Info', 'Barang ditemukan!');
-    // }else{
-    //   _showAlertDialog('Info', 'Barang tidak ditemukan!');
-    // }
-
     setState(() {
       print("id_cust : " + id_cust);
-      // code = id_cust;
-      // scan_zebra.text = "";
     });
   }
 
@@ -1322,7 +1072,6 @@ class _AdditionalFormState extends State<AdditionalForm> {
         for (var item in apiData) {
           await dbHelper.insertData(table_po, item);
         }
-        // await dbHelper.insertData(item);
         _loadData();
       } else {
         _showAlertDialog('Info', 'SKU ini sudah ada!');
@@ -1333,20 +1082,10 @@ class _AdditionalFormState extends State<AdditionalForm> {
     }
   }
 
-  // void _updateData(int id, double qty_order) async {
-  //   await dbHelper.updateDataPo(table_po, id, {'qty_order': qty_order});
-  //   _loadData();
-  // }
-
   void _deleteData(String id) async {
     await dbHelper.deleteDataPo(table_po, id);
     _loadData();
   }
-
-  // void _deleteDataPoSku(int id) async {
-  //   await dbHelper.deleteDataPoSku(table_po, id);
-  //   _loadData();
-  // }
 
   Future scanbarcode() async {
     getcode = await FlutterBarcodeScanner.scanBarcode(
@@ -1356,32 +1095,13 @@ class _AdditionalFormState extends State<AdditionalForm> {
     });
 
     _fetchAndLoadData(code);
-
-    // final uri = Uri.http(
-    //     'hayami.id', '/apps/erp/api-hayami-dev/get_result_scan_po.php', {
-    //   "code": code,
-    // });
-    // final response =
-    //     await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
-
-    // if (response.statusCode == 200) {
-    //   // final data = response.body;
-    //   // print("data : " +data);
-    //   List<dynamic> data = json.decode(response.body);
-    //   setState(() {
-    //     _allData = data.map((item) => item as Map<String, dynamic>).toList();
-    //     _filteredData = _allData;
-    //   });
-    //   // setState(() {
-    //   // });
-    // }
   }
 
   Future getCustomer(String id_customer) async {
     print("id cust : " + id_customer);
     final uri = Uri.http(
-        'hayami.id',
-        '/apps/erp/api-hayami-dev/get_customer.php',
+        'hayami.id/apps/erp',
+        '/api-hayami/get_customer.php',
         {"id_customer": id_customer});
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
@@ -1389,12 +1109,6 @@ class _AdditionalFormState extends State<AdditionalForm> {
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
       print(data);
-      // final List<dynamic> data = json.decode(response.body);
-      // setState(() {
-      //   _customerOptions = data
-      //       .map((e) => e['nm_customer'].toString())
-      //       .toList(); // Adjust based on your API response
-      // });
     } else {
       throw Exception('Failed to load customer data');
     }
@@ -1405,20 +1119,13 @@ class _AdditionalFormState extends State<AdditionalForm> {
 
   Future<List<String>> _getCust() async {
     final response = await http.get(Uri.parse(
-        'https://hayami.id/apps/erp/api-hayami-dev/get_customer.php'));
+        'https://hayami.id/apps/erp/api-hayami/get_customer.php'));
 
     if (response.statusCode == 200) {
       List<dynamic> data = json.decode(response.body);
       return data
           .map((item) => item['nm_customer'].toString())
-          .toList(); // Misalnya 'name' adalah field yang diinginkan
-      // List<dynamic> data = json.decode(response.body);
-      // List<String> items =
-      //     data.map((item) => item['nm_customer'].toString()).toList();
-
-      // setState(() {
-      //   _items = items;
-      // });
+          .toList();
     } else {
       throw Exception('Failed to load data');
     }
@@ -1433,8 +1140,8 @@ class _AdditionalFormState extends State<AdditionalForm> {
   Future<void> getDetailCust(String id_customer) async {
     print("id cust : " + id_customer);
     final uri = Uri.http(
-        'hayami.id',
-        '/apps/erp/api-hayami-dev/get_detail_customer.php',
+        'hayami.id/apps/erp',
+        '/api-hayami/get_detail_customer.php',
         {"id_customer": id_customer});
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
@@ -1442,7 +1149,6 @@ class _AdditionalFormState extends State<AdditionalForm> {
     if (response.statusCode == 200) {
       final data = json.decode(response.body);
       print(data);
-      // final List<dynamic> data = json.decode(response.body);
       setState(() {
         cust_name = data['nm_customer'];
         cust_address = data['address'];
@@ -1464,7 +1170,7 @@ class _AdditionalFormState extends State<AdditionalForm> {
     double totalQtyOrder = getTotalQtyOrder();
     double totalPrice = getTotalPrice();
     setState(() {
-      _isButtonDisabled = true; // Menonaktifkan tombol
+      _isButtonDisabled = true;
     });
 
     List<Map<String, dynamic>> orders = [];
@@ -1499,30 +1205,19 @@ class _AdditionalFormState extends State<AdditionalForm> {
     print(orders);
 
     var url =
-        'https://hayami.id/apps/erp/api-hayami-dev/add_purchase_order.php';
+        'https://hayami.id/apps/erp/api-hayami/add_purchase_order.php';
     final response = await http.post(Uri.parse(url),
-        // body: {
-        //   'id_cust': customers_controller.text,
-        //   'total_qty': totalQtyOrder.toString(),
-        //   'subtotal': totalPrice.toString(),
-        //   'diskon': _discountAmountController.text,
-        //   'total_harga': totalPrice.toString(),
-        //   'payment': _selectedOptionPayment,
-        //   // 'orders': orders,
-        //   'dibuat_oleh': _id_user
-        // }
         body: json.encode(data_post));
     if (response.statusCode == 200) {
       _deleteData(_id_user);
       print(response.body);
       setState(() {
-        _isButtonDisabled = false; // Menonaktifkan tombol
+        _isButtonDisabled = false;
       });
       return true;
     }
 
     return false;
-    // return json.decode(response.body);
   }
 
   void _showAlertDialog(String title, String message) {
@@ -1530,14 +1225,15 @@ class _AdditionalFormState extends State<AdditionalForm> {
       context: context,
       builder: (BuildContext context) {
         return AlertDialog(
-          title: Text(title),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(title, style: const TextStyle(color: Color(0xFF73461A), fontWeight: FontWeight.bold)),
           content: Text(message),
           actions: <Widget>[
             TextButton(
               onPressed: () {
                 Navigator.of(context).pop();
               },
-              child: Text('OK'),
+              child: const Text('OK', style: TextStyle(color: Color(0xFF73461A), fontWeight: FontWeight.bold)),
             ),
           ],
         );
@@ -1556,319 +1252,383 @@ class _AdditionalFormState extends State<AdditionalForm> {
       });
     } else {
       setState(() {
-        _filteredItems = []; // Clear suggestions if input length is less than 3
+        _filteredItems = [];
       });
     }
   }
 
   void _showSnackbarAndRedirect(BuildContext context) {
-    // Tampilkan Snackbar
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
+      const SnackBar(
         content: Text('Sukses, Purchase Order berhasil dibuat!'),
-        duration: Duration(seconds: 2), // Snackbar akan tampil selama 2 detik
+        duration: Duration(seconds: 2),
+        backgroundColor: Color(0xFF73461A),
       ),
     );
 
-    // Tunggu selama 2 detik sebelum melakukan navigasi
-    Future.delayed(Duration(seconds: 2), () {
+    Future.delayed(const Duration(seconds: 2), () {
       Navigator.pushReplacementNamed(context, "/po_direct");
     });
   }
 
   double discount = 0.00;
+
   @override
   Widget build(BuildContext context) {
-    // double totalQtyOrder = getTotalQtyOrder();
-    // double totalPrice = getTotalPrice();
     double totalQtyOrder =
         double.parse(widget.formData['total_qty'].toString());
     double totalPrice = double.parse(widget.formData['subtotal'].toString());
 
-    // Ensure items are properly converted to SearchFieldListItem<String>
     final suggestions = _filteredItems
         .map((item) => SearchFieldListItem<String>(item))
         .toList();
+
     return Scaffold(
-        appBar: AppBar(
-          title: const Text("Summary"),
+      backgroundColor: const Color(0xFFFAF7F2),
+      appBar: AppBar(
+        title: const Text(
+          "Ringkasan & Pembayaran",
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
-        body: SingleChildScrollView(
+        backgroundColor: const Color(0xFF73461A),
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
+      ),
+      body: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Form(
+            key: formKey,
             child: Column(
-          children: [
-            // SizedBox(height: 20),
-            // Column(
-            //   children: [
-            //     Text(
-            //       "Purchase Order",
-            //       style: TextStyle(fontSize: 20.0, fontWeight: FontWeight.bold),
-            //     )
-            //   ],
-            // ),
-            // SizedBox(height: 20),
-            Form(
-                key: formKey,
-                child: Container(
-                    child: Column(children: [
-                  Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Row(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start, // Align items at the top
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: TextFormField(
-                            controller: _discountPercentController,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              labelText: 'Disc (%)',
-                              border: OutlineInputBorder(),
-                            ),
-                            onChanged: (value) {
-                              setState(() {
-                                if (value == "") {
-                                  value = "0";
-                                }
-                                // discountPercent = double.tryParse(value) ?? 0;
-                                double percentDiscount =
-                                    (int.parse(value) / 100) * totalPrice;
-                                discount = percentDiscount;
-                                grandTotal = totalPrice - percentDiscount;
-                                if (grandTotal < 0) {
-                                  grandTotal = 0;
-                                }
-                                // discount = double.parse(value);
-                              });
-                            },
-                          ),
-                        ),
-                        SizedBox(
-                            width: 16), // Space between dropdown and text field
-                        Expanded(
-                          flex: 3,
-                          child: TextFormField(
-                            controller: _discountAmountController,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              labelText: 'Disc (Rp.)',
-                              border: OutlineInputBorder(),
-                            ),
-                            onChanged: (value) {
-                              setState(() {
-                                if (value == "") {
-                                  value = "0";
-                                }
-                                grandTotal = totalPrice - double.parse(value);
-                                if (grandTotal < 0) {
-                                  grandTotal = 0;
-                                }
-                                discount = double.parse(value);
-                              });
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // Discount Fields Section
+                Container(
+                  padding: const EdgeInsets.all(16.0),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.04),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
                   ),
-                  Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              "Total Qty : $totalQtyOrder Lusin",
-                              style: TextStyle(
-                                  fontSize: 20.0, fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            Text(
-                              "Sub-Total : Rp." +
-                                  NumberFormat.decimalPattern('id')
-                                      .format(totalPrice),
-                              style: TextStyle(
-                                  fontSize: 20.0, fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            Text(
-                              "Discount : Rp." +
-                                  NumberFormat.decimalPattern('id')
-                                      .format((discount)),
-                              style: TextStyle(
-                                  fontSize: 20.0, fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        ),
-                        Row(
-                          children: [
-                            Text(
-                              "Grand Total : Rp." +
-                                  NumberFormat.decimalPattern('id')
-                                      .format((grandTotal)),
-                              style: TextStyle(
-                                  fontSize: 20.0, fontWeight: FontWeight.bold),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(
-                    height: 10.0,
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(8.0),
-                    child: Row(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.start, // Align items at the top
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: DropdownButtonFormField<String>(
-                            value: _selectedOptionPayment,
-                            decoration: InputDecoration(
-                              labelText: 'Payment',
-                              border: OutlineInputBorder(),
-                            ),
-                            items:
-                                <String>['Cash', 'Kredit'].map((String value) {
-                              return DropdownMenuItem<String>(
-                                value: value,
-                                child: Text(value),
-                              );
-                            }).toList(),
-                            onChanged: (String? newValue) {
-                              setState(() {
-                                _selectedOptionPayment = newValue!;
-                              });
-                            },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.discount_outlined, color: Color(0xFF73461A), size: 20),
+                          SizedBox(width: 8),
+                          Text(
+                            "Diskon Order",
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF73461A)),
                           ),
-                        ),
-                        SizedBox(
-                            width: 16), // Space between dropdown and text field
-                        Expanded(
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: TextFormField(
+                              controller: _discountPercentController,
+                              keyboardType: TextInputType.number,
+                              decoration: InputDecoration(
+                                labelText: 'Disc (%)',
+                                labelStyle: const TextStyle(color: Color(0xFF73461A), fontSize: 13),
+                                filled: true,
+                                fillColor: const Color(0xFFFAF3EB),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: const BorderSide(color: Color(0xFF73461A), width: 2),
+                                ),
+                              ),
+                              onChanged: (value) {
+                                setState(() {
+                                  if (value == "") {
+                                    value = "0";
+                                  }
+                                  double percentDiscount =
+                                      (int.parse(value) / 100) * totalPrice;
+                                  discount = percentDiscount;
+                                  grandTotal = totalPrice - percentDiscount;
+                                  if (grandTotal < 0) {
+                                    grandTotal = 0;
+                                  }
+                                });
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
                             flex: 3,
-                            // child: TextFormField(
-                            //   controller: _paymentController,
-                            //   keyboardType: TextInputType.number,
-                            //   decoration: InputDecoration(
-                            //     labelText: 'Enter Amount',
-                            //     border: OutlineInputBorder(),
-                            //   ),
-                            // ),
-                            child: DropdownButton<int>(
-                              hint: Text("Durasi Top"),
+                            child: TextFormField(
+                              controller: _discountAmountController,
+                              keyboardType: TextInputType.number,
+                              decoration: InputDecoration(
+                                labelText: 'Disc (Rp)',
+                                labelStyle: const TextStyle(color: Color(0xFF73461A), fontSize: 13),
+                                filled: true,
+                                fillColor: const Color(0xFFFAF3EB),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: const BorderSide(color: Color(0xFF73461A), width: 2),
+                                ),
+                              ),
+                              onChanged: (value) {
+                                setState(() {
+                                  if (value == "") {
+                                    value = "0";
+                                  }
+                                  grandTotal = totalPrice - double.parse(value);
+                                  if (grandTotal < 0) {
+                                    grandTotal = 0;
+                                  }
+                                  discount = double.parse(value);
+                                });
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
+                // Summary Information Card
+                Container(
+                  padding: const EdgeInsets.all(16.0),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.04),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      _buildSummaryRow(
+                        "Total Qty",
+                        "${(totalQtyOrder % 1 == 0) ? totalQtyOrder.toInt() : totalQtyOrder} PCS",
+                        isBold: true,
+                      ),
+                      const Divider(height: 20, color: Color(0xFFF0E5D8)),
+                      _buildSummaryRow("Sub-Total", "Rp ${NumberFormat.decimalPattern('id').format(totalPrice)}"),
+                      const SizedBox(height: 8),
+                      _buildSummaryRow("Diskon", "Rp ${NumberFormat.decimalPattern('id').format(discount)}"),
+                      const Divider(height: 20, color: Color(0xFFF0E5D8)),
+                      _buildSummaryRow(
+                        "Grand Total",
+                        "Rp ${NumberFormat.decimalPattern('id').format(grandTotal > 0 ? grandTotal : totalPrice - discount)}",
+                        isBold: true,
+                        valueColor: const Color(0xFFCA9B68),
+                        fontSize: 16,
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 16),
+
+                // Payment & TOP Section
+                Container(
+                  padding: const EdgeInsets.all(16.0),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.04),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.payment_outlined, color: Color(0xFF73461A), size: 20),
+                          SizedBox(width: 8),
+                          Text(
+                            "Metode Pembayaran",
+                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFF73461A)),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 2,
+                            child: DropdownButtonFormField<String>(
+                              value: _selectedOptionPayment,
+                              decoration: InputDecoration(
+                                labelText: 'Payment',
+                                labelStyle: const TextStyle(color: Color(0xFF73461A), fontSize: 13),
+                                filled: true,
+                                fillColor: const Color(0xFFFAF3EB),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                                ),
+                              ),
+                              items: <String>['Cash', 'Kredit'].map((String value) {
+                                return DropdownMenuItem<String>(
+                                  value: value,
+                                  child: Text(value),
+                                );
+                              }).toList(),
+                              onChanged: (String? newValue) {
+                                setState(() {
+                                  _selectedOptionPayment = newValue!;
+                                });
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            flex: 3,
+                            child: DropdownButtonFormField<int>(
                               value: _selectedOptionTop,
+                              hint: const Text("Durasi TOP", style: TextStyle(fontSize: 13, color: Color(0xFF73461A))),
+                              decoration: InputDecoration(
+                                labelText: 'Durasi TOP',
+                                labelStyle: const TextStyle(color: Color(0xFF73461A), fontSize: 13),
+                                filled: true,
+                                fillColor: const Color(0xFFFAF3EB),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                                ),
+                              ),
                               onChanged: (int? newValue) {
                                 setState(() {
                                   _selectedOptionTop = newValue!;
                                 });
                               },
-                              items: _values
-                                  .map<DropdownMenuItem<int>>((int value) {
+                              items: _values.map<DropdownMenuItem<int>>((int value) {
                                 return DropdownMenuItem<int>(
                                   value: value,
-                                  child: Text(value.toString()),
+                                  child: Text("$value Hari"),
                                 );
                               }).toList(),
-                            )),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(
-                    height: 20.0,
-                  ),
-                  // ElevatedButton(
-                  //   style: ElevatedButton.styleFrom(
-                  //     backgroundColor: Colors.green,
-                  //     shape: RoundedRectangleBorder(
-                  //       borderRadius: BorderRadius.circular(12),
-                  //     ),
-                  //     minimumSize: Size(200, 40),
-                  //   ),
-                  //   onPressed: () => _loadData(),
-                  //   child: Text(
-                  //     "NEXT",
-                  //     style: TextStyle(color: Colors.white),
-                  //   ),
-                  // ),
-                  // ElevatedButton(
-                  //   style: ElevatedButton.styleFrom(
-                  //     backgroundColor: Colors.green,
-                  //     shape: RoundedRectangleBorder(
-                  //       borderRadius: BorderRadius.circular(12),
-                  //     ),
-                  //     minimumSize: Size(200, 40),
-                  //   ),
-                  //   onPressed: () => _loadData(),
-                  //   child: Text(
-                  //     "LOAD DATA (TESTING)",
-                  //     style: TextStyle(color: Colors.white),
-                  //   ),
-                  // ),
-                  // ElevatedButton(
-                  //   style: ElevatedButton.styleFrom(
-                  //     backgroundColor: Colors.red,
-                  //     shape: RoundedRectangleBorder(
-                  //       borderRadius: BorderRadius.circular(12),
-                  //     ),
-                  //     minimumSize: Size(200, 40),
-                  //   ),
-                  //   onPressed: () => _deleteData(_id_user),
-                  //   child: Text(
-                  //     "HAPUS DATA (TESTING)",
-                  //     style: TextStyle(color: Colors.white),
-                  //   ),
-                  // ),
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blue,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      minimumSize: Size(200, 40),
-                    ),
-                    onPressed: () {
-                      // if (formKey.currentState!.validate()) {
-                      _addPurchaseOrder().then((value) {
-                        if (value) {
-                          _showSnackbarAndRedirect(context);
-                          // final snackBar = SnackBar(
-                          //   content:
-                          //       Text('Sukses, Purchase Order berhasil dibuat!'),
-                          //   action: SnackBarAction(
-                          //     label: 'Kembali',
-                          //     onPressed: () {
-                          //       // Tindakan untuk kembali ke screen sebelumnya
-                          //       // Navigator.pop(context);
-                          //       Navigator.pushReplacementNamed(
-                          //           context, "/po_direct");
-                          //       setState(() {});
-                          //     },
-                          //   ),
-                          // );
-                          // ScaffoldMessenger.of(context).showSnackBar(snackBar);
-                        }
-                      });
-                      // }
-                    },
-                    child: _isButtonDisabled
-                        ? CircularProgressIndicator(
-                            color: Colors.white) // Menampilkan indikator proses
-                        : Text(
-                            'SAVE PO',
-                            style: TextStyle(color: Colors.white),
+                            ),
                           ),
+                        ],
+                      ),
+                    ],
                   ),
-                ]))),
-          ],
-        )));
+                ),
+
+                const SizedBox(height: 24),
+
+                // Save PO Button
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF73461A),
+                    elevation: 2,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    minimumSize: const Size(double.infinity, 50),
+                  ),
+                  onPressed: _isButtonDisabled
+                      ? null
+                      : () {
+                          _addPurchaseOrder().then((value) {
+                            if (value) {
+                              _showSnackbarAndRedirect(context);
+                            }
+                          });
+                        },
+                  child: _isButtonDisabled
+                      ? const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                        )
+                      : const Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.save_outlined, color: Colors.white, size: 20),
+                            SizedBox(width: 8),
+                            Text(
+                              'SIMPAN PURCHASE ORDER',
+                              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                            ),
+                          ],
+                        ),
+                ),
+                const SizedBox(height: 24),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSummaryRow(String label, String value,
+      {bool isBold = false, Color? valueColor, double fontSize = 14}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: fontSize,
+            color: Colors.grey.shade700,
+            fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: fontSize,
+            color: valueColor ?? (isBold ? const Color(0xFF73461A) : Colors.black87),
+            fontWeight: isBold ? FontWeight.bold : FontWeight.w600,
+          ),
+        ),
+      ],
+    );
   }
 }

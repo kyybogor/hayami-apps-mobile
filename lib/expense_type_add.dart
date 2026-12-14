@@ -52,97 +52,132 @@ class _ExpenseTypeAddState extends State<ExpenseTypeAdd> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFFAF7F2),
       appBar: AppBar(
-        // backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: Text("Add Expense"),
+        title: const Text("Add Expense"),
+        backgroundColor: const Color(0xFF73461A),
+        elevation: 0,
         actions: <Widget>[
           IconButton(
-            icon: Icon(Icons.logout),
-            onPressed: () {
-              _logout();
-            },
+            icon: const Icon(Icons.logout_rounded),
+            tooltip: 'Logout',
+            onPressed: () => _logout(),
           ),
         ],
       ),
       body: Padding(
-        padding: const EdgeInsets.all(8.0),
-        child: Stack(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-                child: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () {
-                            Navigator.pushNamed(context, "/Bensin");
-                          },
-                          child: Text('Bensin', style: TextStyle(fontSize: 16)),
-                          style: ElevatedButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius
-                                    .zero, // Membuat tombol berbentuk kotak
-                              ),
-                              foregroundColor: Colors.black,
-                              backgroundColor: Colors.yellow, // Text color
-                              minimumSize: Size(100, 80)),
-                        ),
-                      ),
-                      SizedBox(width: 16),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () {
-                            Navigator.pushNamed(context, "/Toll");
-                          },
-                          child: Text('Toll', style: TextStyle(fontSize: 16)),
-                          style: ElevatedButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius
-                                    .zero, // Membuat tombol berbentuk kotak
-                              ),
-                              foregroundColor: Colors.black,
-                              backgroundColor: Colors.yellow,
-                              minimumSize: Size(100, 80)),
-                        ),
-                      ),
-                      SizedBox(width: 16),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () {
-                            Navigator.pushNamed(context, "/Service");
-                          },
-                          child:
-                              Text('Service', style: TextStyle(fontSize: 16)),
-                          style: ElevatedButton.styleFrom(
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius
-                                    .zero, // Membuat tombol berbentuk kotak
-                              ),
-                              foregroundColor: Colors.black,
-                              backgroundColor: Colors.yellow,
-                              minimumSize: Size(100, 80)),
-                        ),
-                      ),
-                    ],
-                  )
-                ],
-              ),
-            )),
-            Positioned(
-              top: 5,
-              right: 5,
-              child: Container(
-                padding: EdgeInsets.all(10),
-                child: Text(
-                  'ID: $_id_user',
-                  style: TextStyle(fontSize: 18),
-                ),
+            const Text(
+              "Pilih Jenis Pengeluaran",
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF73461A),
               ),
             ),
+            const SizedBox(height: 14),
+            
+            _buildExpenseCard(
+              context: context,
+              title: 'Bensin',
+              subtitle: 'Catat pembelian bahan bakar kendaraan',
+              icon: Icons.local_gas_station_rounded,
+              color: const Color(0xFF73461A),
+              onTap: () {
+                Navigator.pushNamed(context, "/Bensin");
+              },
+            ),
+            const SizedBox(height: 12),
+            _buildExpenseCard(
+              context: context,
+              title: 'Toll',
+              subtitle: 'Catat pembayaran tarif jalan tol',
+              icon: Icons.toll_rounded,
+              color: const Color(0xFFCA9B68),
+              onTap: () {
+                Navigator.pushNamed(context, "/Toll");
+              },
+            ),
+            const SizedBox(height: 12),
+            _buildExpenseCard(
+              context: context,
+              title: 'Service',
+              subtitle: 'Catat perawatan berkala / perbaikan armada',
+              icon: Icons.build_rounded,
+              color: const Color(0xFF73461A),
+              onTap: () {
+                Navigator.pushNamed(context, "/Service");
+              },
+            ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExpenseCard({
+    required BuildContext context,
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      elevation: 2,
+      shadowColor: Colors.black12,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: color, size: 26),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.arrow_forward_ios_rounded,
+                size: 14,
+                color: Colors.grey,
+              ),
+            ],
+          ),
         ),
       ),
     );

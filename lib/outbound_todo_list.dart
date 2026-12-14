@@ -32,8 +32,8 @@ class _OutboundTodoListState extends State<OutboundTodoList> {
   var tgl_inbound = "";
 
   Future getOutbound() async {
-    // var url = 'https://hayami.id/apps/erp/api-hayami-dev/get_outbound.php';
-    var url = 'https://hayami.id/apps/erp/api-hayami-dev/get_outbound.php';
+    // var url = 'https://hayami.id/apps/erp/api-hayami/get_outbound.php';
+    var url = 'https://hayami.id/apps/erp/api-hayami/get_outbound.php';
     var response = await http.get(Uri.parse(url));
     return json.decode(response.body);
     // if (response.statusCode == 200) {

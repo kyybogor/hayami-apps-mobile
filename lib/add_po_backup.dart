@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_barcode_scanner/flutter_barcode_scanner.dart';
+import 'package:flutter_barcode_scanner_plus/flutter_barcode_scanner_plus.dart';
 import 'package:hayami_apps/api_service.dart';
 import 'package:hayami_apps/db_helper.dart';
 import 'package:http/http.dart' as http;
@@ -211,7 +211,7 @@ class _AddPoState extends State<AddPo> {
     _fetchAndLoadData(code);
 
     // final uri = Uri.http(
-    //     'hayami.id', '/apps/erp/api-hayami-dev/get_result_scan_po.php', {
+    //     'hayami.id/apps/erp', '/api-hayami/get_result_scan_po.php', {
     //   "code": code,
     // });
     // final response =
@@ -233,8 +233,8 @@ class _AddPoState extends State<AddPo> {
   Future getCustomer(String id_customer) async {
     print("id cust : " + id_customer);
     final uri = Uri.http(
-        'hayami.id',
-        '/apps/erp/api-hayami-dev/get_customer.php',
+        'hayami.id/apps/erp',
+        '/api-hayami/get_customer.php',
         {"id_customer": id_customer});
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
@@ -260,7 +260,7 @@ class _AddPoState extends State<AddPo> {
 
   Future<List<String>> _getCust() async {
     final response = await http.get(Uri.parse(
-        'https://hayami.id/apps/erp/api-hayami-dev/get_customer.php'));
+        'https://hayami.id/apps/erp/api-hayami/get_customer.php'));
 
     if (response.statusCode == 200) {
       List<dynamic> data = json.decode(response.body);
@@ -288,8 +288,8 @@ class _AddPoState extends State<AddPo> {
   Future<void> getDetailCust(String id_customer) async {
     print("id cust : " + id_customer);
     final uri = Uri.http(
-        'hayami.id',
-        '/apps/erp/api-hayami-dev/get_detail_customer.php',
+        'hayami.id/apps/erp',
+        '/api-hayami/get_detail_customer.php',
         {"id_customer": id_customer});
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
@@ -352,7 +352,7 @@ class _AddPoState extends State<AddPo> {
     print(orders);
 
     var url =
-        'https://hayami.id/apps/erp/api-hayami-dev/add_purchase_order.php';
+        'https://hayami.id/apps/erp/api-hayami/add_purchase_order.php';
     final response = await http.post(Uri.parse(url),
         // body: {
         //   'id_cust': customers_controller.text,
@@ -1877,7 +1877,7 @@ class _AdditionalFormState extends State<AdditionalForm> {
     _fetchAndLoadData(code);
 
     // final uri = Uri.http(
-    //     'hayami.id', '/apps/erp/api-hayami-dev/get_result_scan_po.php', {
+    //     'hayami.id/apps/erp', '/api-hayami/get_result_scan_po.php', {
     //   "code": code,
     // });
     // final response =
@@ -1899,8 +1899,8 @@ class _AdditionalFormState extends State<AdditionalForm> {
   Future getCustomer(String id_customer) async {
     print("id cust : " + id_customer);
     final uri = Uri.http(
-        'hayami.id',
-        '/apps/erp/api-hayami-dev/get_customer.php',
+        'hayami.id/apps/erp',
+        '/api-hayami/get_customer.php',
         {"id_customer": id_customer});
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
@@ -1924,7 +1924,7 @@ class _AdditionalFormState extends State<AdditionalForm> {
 
   Future<List<String>> _getCust() async {
     final response = await http.get(Uri.parse(
-        'https://hayami.id/apps/erp/api-hayami-dev/get_customer.php'));
+        'https://hayami.id/apps/erp/api-hayami/get_customer.php'));
 
     if (response.statusCode == 200) {
       List<dynamic> data = json.decode(response.body);
@@ -1952,8 +1952,8 @@ class _AdditionalFormState extends State<AdditionalForm> {
   Future<void> getDetailCust(String id_customer) async {
     print("id cust : " + id_customer);
     final uri = Uri.http(
-        'hayami.id',
-        '/apps/erp/api-hayami-dev/get_detail_customer.php',
+        'hayami.id/apps/erp',
+        '/api-hayami/get_detail_customer.php',
         {"id_customer": id_customer});
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
@@ -2018,7 +2018,7 @@ class _AdditionalFormState extends State<AdditionalForm> {
     print(orders);
 
     var url =
-        'https://hayami.id/apps/erp/api-hayami-dev/add_purchase_order.php';
+        'https://hayami.id/apps/erp/api-hayami/add_purchase_order.php';
     final response = await http.post(Uri.parse(url),
         // body: {
         //   'id_cust': customers_controller.text,

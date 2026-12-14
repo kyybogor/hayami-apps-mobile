@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import 'main.dart';
 import 'inbound_todo_list.dart';
 import 'detail_inbound.dart';
-import 'package:flutter_barcode_scanner/flutter_barcode_scanner.dart';
+import 'package:flutter_barcode_scanner_plus/flutter_barcode_scanner_plus.dart';
 
 class EditProduct extends StatefulWidget {
   final Map ListData;
@@ -113,12 +113,15 @@ class _EditProductState extends State<EditProduct> {
   Future scanbarcode() async {
     getcode = await FlutterBarcodeScanner.scanBarcode(
         "#009922", "CANCEL", true, ScanMode.DEFAULT);
+    if (getcode == "-1" || getcode.trim().isEmpty) {
+      return;
+    }
     setState(() {
       code = getcode;
     });
 
     final uri = Uri.http(
-        'hayami.id', '/apps/erp/api-hayami-dev/get_results_barcode.php', {
+        'hayami.id/apps/erp', '/api-hayami/get_results_barcode.php', {
       "code": code,
       "sku": widget.ListData['sku'],
       "no_inbound": widget.ListData['no_inbound']
@@ -137,8 +140,10 @@ class _EditProductState extends State<EditProduct> {
   }
 
   void _onTextChanged(String code) async {
+    if (code.trim().isEmpty || code == "-1") return;
+
     final uri = Uri.http(
-        'hayami.id', '/apps/erp/api-hayami-dev/get_results_barcode.php', {
+        'hayami.id/apps/erp', '/api-hayami/get_results_barcode.php', {
       "code": code,
       "sku": widget.ListData['sku'],
       "no_inbound": widget.ListData['no_inbound']
@@ -167,7 +172,7 @@ class _EditProductState extends State<EditProduct> {
     await Future.delayed(Duration(seconds: 2));
 
     final response = await http.post(
-        Uri.parse("https://hayami.id/apps/erp/api-hayami-dev/edit_product.php"),
+        Uri.parse("https://hayami.id/apps/erp/api-hayami/edit_product.php"),
         body: {
           'no_inbound': no_inbound.text,
           'tgl': tgl.text,
@@ -250,115 +255,158 @@ class _EditProductState extends State<EditProduct> {
 
     return Scaffold(
       appBar: AppBar(
-        automaticallyImplyLeading:
-            false, // Menyembunyikan tombol kembali default
         title: const Text("Scan Barcode"),
+        backgroundColor: const Color(0xFF73461A),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
       body: SingleChildScrollView(
         child: Form(
-            key: formkey,
-            child: Container(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(children: [
+          key: formkey,
+          child: Container(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // SKU Field
                 TextFormField(
-                  // focusNode: _textFieldFocusNode,
                   controller: sku,
-                  decoration: const InputDecoration(
-                      labelText: "SKU",
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.all(
-                          Radius.circular(10.0),
-                        ),
-                      )),
+                  decoration: InputDecoration(
+                    labelText: "SKU",
+                    labelStyle: const TextStyle(color: Color(0xFF73461A)),
+                    prefixIcon: const Icon(Icons.inventory_2_outlined, color: Color(0xFF73461A)),
+                    filled: true,
+                    fillColor: const Color(0xFFFAF3EB),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.0),
+                      borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.0),
+                      borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                    ),
+                  ),
                   readOnly: true,
                   maxLines: null,
                   validator: (value) {
                     if (value == null || value.isEmpty) {
                       return "SKU tidak boleh kosong";
                     }
+                    return null;
                   },
                 ),
-                // DropdownButtonFormField<String>(
-                //   value: _selectedSuggestion,
-                //   onChanged: (String? newValue) {
-                //     setState(() {
-                //       _selectedSuggestion = newValue!;
-                //     });
-                //   },
-                //   items: <String>['5A', '5B', '5C', '5D']
-                //       .map<DropdownMenuItem<String>>((String value) {
-                //     return DropdownMenuItem<String>(
-                //       value: value,
-                //       child: Text(value),
-                //     );
-                //   }).toList(),
-                //   decoration: InputDecoration(labelText: 'Suggestion'),
-                // ),
-                const SizedBox(height: 16.0),
+                const SizedBox(height: 14.0),
+
+                // Suggestion Field
                 TextFormField(
                   controller: suggestion,
-                  decoration: const InputDecoration(
-                      labelText: "Suggestion",
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(10.0)),
-                      )),
+                  decoration: InputDecoration(
+                    labelText: "Suggestion Location",
+                    labelStyle: const TextStyle(color: Color(0xFF73461A)),
+                    prefixIcon: const Icon(Icons.location_on_outlined, color: Color(0xFF73461A)),
+                    filled: true,
+                    fillColor: const Color(0xFFFAF3EB),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.0),
+                      borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.0),
+                      borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                    ),
+                  ),
                   validator: (value) {
                     if (value == null || value.isEmpty) {
                       return "Suggestion tidak boleh kosong";
                     }
+                    return null;
                   },
                   readOnly: true,
                   maxLines: null,
                 ),
                 const SizedBox(height: 16.0),
+
+                // Scan Barcode Button
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.yellow,
-                    // shape: RoundedRectangleBorder(
-                    //   borderRadius: BorderRadius.circular(12),
-                    // ),
-                    padding:
-                        EdgeInsets.symmetric(horizontal: 24.0, vertical: 12.0),
+                    backgroundColor: const Color(0xFFCA9B68),
+                    padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 12.0),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
                   onPressed: () {
                     scanbarcode();
                   },
-                  icon: Icon(Icons.qr_code_scanner), // Ikon pemindai kode QR
-                  label: Text('Scan Barcode'), // Teks di dalam tombol
-                  // child: const Text("Scan Barcode", style: TextStyle(color: Colors.blueGrey),),
+                  icon: const Icon(Icons.qr_code_scanner, color: Colors.white),
+                  label: const Text(
+                    'Scan Camera Barcode',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 16.0),
+
+                // Scan Zebra Input Field
                 TextFormField(
                   focusNode: _textFieldFocusNode,
                   controller: scan_zebra,
                   onChanged: _onTextChanged,
-                  decoration: const InputDecoration(
-                      filled: true,
-                      fillColor: Colors.yellow,
-                      hintText: 'Scan Disini!',
-                      // labelText: "Scan Disini!",
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(10.0)),
-                      )),
+                  decoration: InputDecoration(
+                    filled: true,
+                    fillColor: const Color(0xFFFFFDF9),
+                    hintText: 'Tap & Scan Zebra Disini!',
+                    hintStyle: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                    prefixIcon: const Icon(Icons.scanner_rounded, color: Color(0xFF73461A)),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.0),
+                      borderSide: const BorderSide(color: Color(0xFF73461A)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.0),
+                      borderSide: const BorderSide(color: Color(0xFFCA9B68)),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12.0),
+                      borderSide: const BorderSide(color: Color(0xFF73461A), width: 1.5),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 16.0),
+
+                // Barcode Barang & Barcode Rak Side-by-Side
                 Row(
                   children: [
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.all(8.0),
+                        padding: const EdgeInsets.only(right: 6.0),
                         child: TextFormField(
                           controller: barcode_barang,
-                          decoration: const InputDecoration(
-                              labelText: "Barcode Barang",
-                              border: OutlineInputBorder(
-                                borderRadius:
-                                    BorderRadius.all(Radius.circular(10.0)),
-                              )),
+                          decoration: InputDecoration(
+                            labelText: "Barcode Barang",
+                            labelStyle: const TextStyle(fontSize: 12),
+                            prefixIcon: Icon(
+                              barcode_barang.text.isNotEmpty ? Icons.check_circle : Icons.qr_code,
+                              color: barcode_barang.text.isNotEmpty ? Colors.green : Colors.grey,
+                              size: 18,
+                            ),
+                            filled: true,
+                            fillColor: barcode_barang.text.isNotEmpty ? const Color(0xFFE8F5E9) : Colors.grey.shade50,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10.0),
+                            ),
+                          ),
                           validator: (value) {
                             if (value == null || value.isEmpty) {
                               return "Tidak boleh kosong";
                             }
+                            return null;
                           },
                           readOnly: true,
                         ),
@@ -366,19 +414,28 @@ class _EditProductState extends State<EditProduct> {
                     ),
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.all(8.0),
+                        padding: const EdgeInsets.only(left: 6.0),
                         child: TextFormField(
                           controller: barcode_rak,
-                          decoration: const InputDecoration(
-                              labelText: "Barcode Rak",
-                              border: OutlineInputBorder(
-                                borderRadius:
-                                    BorderRadius.all(Radius.circular(10.0)),
-                              )),
+                          decoration: InputDecoration(
+                            labelText: "Barcode Rak",
+                            labelStyle: const TextStyle(fontSize: 12),
+                            prefixIcon: Icon(
+                              barcode_rak.text.isNotEmpty ? Icons.check_circle : Icons.shelves,
+                              color: barcode_rak.text.isNotEmpty ? Colors.green : Colors.grey,
+                              size: 18,
+                            ),
+                            filled: true,
+                            fillColor: barcode_rak.text.isNotEmpty ? const Color(0xFFE8F5E9) : Colors.grey.shade50,
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10.0),
+                            ),
+                          ),
                           validator: (value) {
                             if (value == null || value.isEmpty) {
                               return "Tidak boleh kosong";
                             }
+                            return null;
                           },
                           readOnly: true,
                         ),
@@ -386,76 +443,57 @@ class _EditProductState extends State<EditProduct> {
                     ),
                   ],
                 ),
-                // SizedBox(height: 16.0),
-                // TextFormField(
-                //   controller: barcode_rak,
-                //   decoration: const InputDecoration(
-                //       labelText: "Barcode Rak",
-                //       border: OutlineInputBorder(
-                //         borderRadius: BorderRadius.all(Radius.circular(10.0)),
-                //       )),
-                //   validator: (value) {
-                //     if (value == null || value.isEmpty) {
-                //       return "Barcode Rak tidak boleh kosong";
-                //     }
-                //   },
-                //   readOnly: true,
-                // ),
-                SizedBox(height: 16.0),
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.blue,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    minimumSize: Size(400, 40),
-                  ),
-                  onPressed: () {
-                    if (formkey.currentState!.validate()) {
-                      _isButtonDisabled
-                          ? null
-                          : _update().then((value) {
-                              if (value) {
-                                _showSnackbarAndRedirect(context);
-                                // ScaffoldMessenger.of(context).showSnackBar(
-                                //     const SnackBar(content: Text("Data berhasil diupdate!")));
-                                // final snackBar = SnackBar(
-                                //   content: Text('Data berhasil disimpan!'),
-                                //   action: SnackBarAction(
-                                //     label: 'Kembali',
-                                //     onPressed: () {
-                                //       // Tindakan untuk kembali ke screen sebelumnya
-                                //       Navigator.pop(context);
-                                //       setState(() {});
-                                //     },
-                                //   ),
-                                // );
+                const SizedBox(height: 24.0),
 
-                                // // Menampilkan snackbar
-                                // ScaffoldMessenger.of(context)
-                                //     .showSnackBar(snackBar);
-                              } else {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                        content: Text("Data gagal disimpan!")));
-                              }
-                            });
-                    }
-                  },
-                  // child: const Text(
-                  //   "Save",
-                  //   style: TextStyle(color: Colors.white),
-                  // ),
-                  child: _isButtonDisabled
-                      ? CircularProgressIndicator(
-                          color: Colors.white) // Menampilkan indikator proses
-                      : Text(
-                          'Save',
-                          style: TextStyle(color: Colors.white),
-                        ),
+                // Save Button
+                Center(
+                  child: ElevatedButton(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF73461A),
+                      padding: const EdgeInsets.symmetric(horizontal: 48, vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      minimumSize: const Size(160, 42),
+                    ),
+                    onPressed: () {
+                      if (formkey.currentState!.validate()) {
+                        _isButtonDisabled
+                            ? null
+                            : _update().then((value) {
+                                if (value) {
+                                  _showSnackbarAndRedirect(context);
+                                } else {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                          content: Text("Data gagal disimpan!")));
+                                }
+                              });
+                      }
+                    },
+                    child: _isButtonDisabled
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Text(
+                            'Save',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                  ),
                 )
-              ]),
-            )),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

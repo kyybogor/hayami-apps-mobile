@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 import 'main.dart';
 import 'inbound_todo_list.dart';
 import 'detail_inbound.dart';
-import 'package:flutter_barcode_scanner/flutter_barcode_scanner.dart';
+import 'package:flutter_barcode_scanner_plus/flutter_barcode_scanner_plus.dart';
 import 'package:image_picker/image_picker.dart';
 
 class AddDelivery extends StatefulWidget {
@@ -28,7 +28,7 @@ class _AddDeliveryState extends State<AddDelivery> {
 
   File? _image;
   String? _imageUrl;
-  String url_hayami = "https://hayami.id/apps/testing/";
+  String url_hayami = "https://hayami.id/apps/erp/api-hayami/apps/testing/";
 
   @override
   void initState() {
@@ -55,7 +55,7 @@ class _AddDeliveryState extends State<AddDelivery> {
     });
 
     final uri = Uri.parse(
-        'https://hayami.id/apps/erp/api-hayami-dev/edit_delivery.php');
+        'https://hayami.id/apps/erp/api-hayami/edit_delivery.php');
 
     var request = http.MultipartRequest('POST', uri);
 
@@ -77,7 +77,7 @@ class _AddDeliveryState extends State<AddDelivery> {
       print('Image Not Uploaded');
     }
 
-    // String uploadUrl = 'https://hayami.id/apps/erp/api-hayami-dev/edit_delivery.php'; // Ganti dengan URL API Anda
+    // String uploadUrl = 'https://hayami.id/apps/erp/api-hayami/edit_delivery.php'; // Ganti dengan URL API Anda
     // try {
     //   var request = http.MultipartRequest('POST', Uri.parse(uploadUrl));
     //   request.files.add(await http.MultipartFile.fromPath('image', _image!.path));
@@ -102,7 +102,7 @@ class _AddDeliveryState extends State<AddDelivery> {
     // }
 
     // final response = await http.post(
-    //     Uri.parse("https://hayami.id/apps/erp/api-hayami-dev/edit_delivery.php"),
+    //     Uri.parse("https://hayami.id/apps/erp/api-hayami/edit_delivery.php"),
     //     body: {
     //       'no_sj': no_sj.text,
     //       'resi': no_resi.text,
@@ -121,7 +121,8 @@ class _AddDeliveryState extends State<AddDelivery> {
   final picker = ImagePicker();
 
   Future<void> _openCamera() async {
-    final pickedFile = await ImagePicker().pickImage(source: ImageSource.camera);
+    final pickedFile =
+        await ImagePicker().pickImage(source: ImageSource.camera);
     // final pickedFile = await picker.pickImage(source: ImageSource.gallery);
 
     if (pickedFile != null) {
@@ -133,29 +134,30 @@ class _AddDeliveryState extends State<AddDelivery> {
     }
   }
 
-  Future<File?> _compressImage(File file) async {
-    final filePath = file.absolute.path;
+Future<File?> _compressImage(File file) async {
+  final filePath = file.absolute.path;
 
-    // Get the temporary directory path
-    final lastIndex = filePath.lastIndexOf(RegExp(r'.jp'));
-    final outPath;
-    if (lastIndex != -1) {
-      final splitted = filePath.substring(0, lastIndex);
-      outPath = "${splitted}_out${filePath.substring(lastIndex)}";
-    } else {
-      // Handle the case when the extension is not found
-      outPath =
-          "${filePath}_out.jpg"; // Default path with .jpg extension if '.jp' is not found
-    }
-
-    var result = await FlutterImageCompress.compressAndGetFile(
-      file.absolute.path,
-      outPath,
-      quality: 50,
-    );
-
-    return result;
+  // Tentukan path output baru
+  final lastIndex = filePath.lastIndexOf(RegExp(r'.jp'));
+  final outPath;
+  if (lastIndex != -1) {
+    final splitted = filePath.substring(0, lastIndex);
+    outPath = "${splitted}_out${filePath.substring(lastIndex)}";
+  } else {
+    // Jika ekstensi tidak ditemukan, buat default .jpg
+    outPath = "${filePath}_out.jpg";
   }
+
+  // Kompres gambar
+  final result = await FlutterImageCompress.compressAndGetFile(
+    file.absolute.path,
+    outPath,
+    quality: 50,
+  );
+
+  // Konversi XFile? menjadi File?
+  return result == null ? null : File(result.path);
+}
 
   void _showAlertDialog(String title, String message) {
     showDialog(
@@ -180,7 +182,7 @@ class _AddDeliveryState extends State<AddDelivery> {
   String get_supir = "";
 
   Future getDriver() async {
-    final uri = Uri.http('hayami.id', '/apps/erp/api-hayami-dev/get_driver.php',
+    final uri = Uri.http('hayami.id/apps/erp', '/api-hayami/get_driver.php',
         {"id_supir": widget.ListData['id_supir']});
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});

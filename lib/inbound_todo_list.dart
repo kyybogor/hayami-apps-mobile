@@ -1,14 +1,8 @@
 import 'dart:convert';
-
 import 'package:flutter/material.dart';
-import 'package:flutter/widgets.dart';
+import 'package:hayami_apps/detail_inbound.dart';
 import 'package:hayami_apps/login_screen.dart';
 import 'package:http/http.dart' as http;
-import 'main.dart';
-import 'edit_product.dart';
-import 'inbound_todo_list.dart';
-import 'detail_inbound.dart';
-import 'detail_outbound_pick.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class InboundTodoList extends StatefulWidget {
@@ -18,24 +12,28 @@ class InboundTodoList extends StatefulWidget {
   State<InboundTodoList> createState() => _InboundTodoListState();
 }
 
-Future<List<dynamic>> getInbound() async {
-  // var url = 'https://hayami.id/apps/erp/api-hayami-dev/api/get_inbound.php';
-  var url = 'https://hayami.id/apps/erp/api-hayami-dev/get_inbound.php';
-  var response = await http.get(Uri.parse(url));
-  return json.decode(response.body);
-  // if (response.statusCode == 200) {
-  //   setState(() {
-  //     _loading = false;
-  //   });
-  //   return json.decode(response.body);
-  // }
-}
-
 class _InboundTodoListState extends State<InboundTodoList> {
-  var no_inbound = "";
-  var tgl_inbound = "";
-
   String? _id_user, _grup;
+
+  List<Map<String, dynamic>> _allData = [];
+  List<Map<String, dynamic>> _filteredData = [];
+
+  bool _isLoading = true;
+  bool _hasError = false;
+  String _errorMessage = '';
+
+  String _supplierFilter = '';
+  String _personFilter = '';
+
+  final TextEditingController _filterPersonCtrl = TextEditingController();
+  final TextEditingController _filterSupplierCtrl = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserData();
+    fetchData();
+  }
 
   Future<void> _loadUserData() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
@@ -48,552 +46,481 @@ class _InboundTodoListState extends State<InboundTodoList> {
   Future<void> _logout() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.clear();
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(builder: (context) => LoginScreen()),
-    );
-  }
-
-  List<Map<String, dynamic>> _allData = [];
-  List<Map<String, dynamic>> _filteredData = [];
-  // String _filter = '';
-  String _supplierFilter = '';
-  String _personFilter = '';
-  String _dateFilter = '';
-
-  Future<List<dynamic>>? futureInbound;
-
-  TextEditingController _filterDate = TextEditingController();
-
-  @override
-  void initState() {
-    setState(() {});
-    fetchData();
-    _loadUserData();
-    futureInbound = getInbound();
-    super.initState();
+    if (mounted) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => LoginScreen()),
+      );
+    }
   }
 
   Future<void> fetchData() async {
-    var url = 'https://hayami.id/apps/erp/api-hayami-dev/get_inbound.php';
-    var response = await http.get(Uri.parse(url));
-    if (response.statusCode == 200) {
-      List<dynamic> data = json.decode(response.body);
+    setState(() {
+      _isLoading = true;
+      _hasError = false;
+      _errorMessage = '';
+    });
+
+    try {
+      var url = 'https://hayami.id/apps/erp/api-hayami/get_inbound.php';
+      var response = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        List<dynamic> data = json.decode(response.body);
+        setState(() {
+          _allData = data.map((item) => item as Map<String, dynamic>).toList();
+          _filteredData = _allData;
+          _isLoading = false;
+        });
+      } else {
+        setState(() {
+          _hasError = true;
+          _errorMessage = 'Gagal memuat data (Status ${response.statusCode})';
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
       setState(() {
-        _allData = data.map((item) => item as Map<String, dynamic>).toList();
-        _filteredData = _allData;
+        _hasError = true;
+        _errorMessage = 'Koneksi Gagal: Silakan periksa jaringan / server.';
+        _isLoading = false;
       });
-    } else {
-      throw Exception('Failed to load data');
     }
-    // return json.decode(response.body);
   }
 
   void _filterData() {
     setState(() {
-      // _filter = query;
       _filteredData = _allData.where((item) {
-        // print(item);
-        return item['supplier']
-                .toLowerCase()
-                .contains(_supplierFilter.toLowerCase()) &&
-            item['putter_by']
-                .toLowerCase()
-                .contains(_personFilter.toLowerCase()) &&
-            item['tgl'].toLowerCase().contains(_dateFilter.toLowerCase());
+        final supplier = item['supplier']?.toString().toLowerCase() ?? '';
+        final putter = item['putter_by']?.toString().toLowerCase() ?? '';
+
+        return supplier.contains(_supplierFilter.toLowerCase()) &&
+            putter.contains(_personFilter.toLowerCase());
       }).toList();
     });
   }
 
-  Future<void> _selectDate(BuildContext context) async {
-    final DateTime? picked = await showDatePicker(
-      context: context,
-      initialDate: DateTime.now(),
-      firstDate: DateTime(2000),
-      lastDate: DateTime(2101),
-    );
-
-    if (picked != null) {
-      setState(() {
-        _filterDate.text = "${picked.toLocal()}"
-            .split(' ')[0]; // Format tanggal sesuai kebutuhan Anda
-      });
-    }
-  }
-
-  // void _logout(BuildContext context) {
-  //   // Implementasikan logika logout Anda di sini, misalnya membersihkan sesi
-  //   // Anda mungkin ingin menghapus token atau status pengguna dari penyimpanan lokal
-  //   // Setelah itu, navigasikan pengguna kembali ke layar login
-
-  //   Navigator.pushReplacementNamed(context, '/login');
-  // }
-
   @override
   Widget build(BuildContext context) {
-    // Mendapatkan ukuran layar
     var screenSize = MediaQuery.of(context).size;
-    
+
     return Scaffold(
-        appBar: AppBar(
-          // automaticallyImplyLeading:
-          //     false, // Menyembunyikan tombol kembali default
-          // backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-          title: Text("Inbound To Do List"),
-          actions: <Widget>[
-            IconButton(
-              icon: Icon(Icons.logout),
-              onPressed: () {
-                _logout();
-              },
+      appBar: AppBar(
+        title: const Text("Inbound To Do List"),
+        backgroundColor: const Color(0xFF73461A),
+        actions: <Widget>[
+          IconButton(
+            icon: const Icon(Icons.logout_rounded),
+            tooltip: 'Logout',
+            onPressed: () => _logout(),
+          ),
+        ],
+      ),
+      body: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          children: [
+            // Filters Row
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14.0),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFAF3EB),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE6D7C3), width: 1),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.tune_rounded, color: Color(0xFF73461A), size: 18),
+                          SizedBox(width: 6),
+                          Text(
+                            "Filter",
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.bold,
+                              color: Color(0xFF73461A),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_personFilter.isNotEmpty || _supplierFilter.isNotEmpty)
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: const Size(50, 30),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _filterPersonCtrl.clear();
+                              _filterSupplierCtrl.clear();
+                              _personFilter = '';
+                              _supplierFilter = '';
+                              _filterData();
+                            });
+                          },
+                          child: const Text(
+                            "Reset",
+                            style: TextStyle(
+                              color: Colors.redAccent,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 46,
+                          child: TextField(
+                            controller: _filterPersonCtrl,
+                            style: const TextStyle(fontSize: 13),
+                            decoration: InputDecoration(
+                              labelText: 'Putter By',
+                              labelStyle: const TextStyle(color: Color(0xFF73461A), fontSize: 12),
+                              prefixIcon: const Icon(Icons.person_search_rounded, color: Color(0xFF73461A), size: 16),
+                              filled: true,
+                              fillColor: Colors.white,
+                              contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10.0),
+                                borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10.0),
+                                borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10.0),
+                                borderSide: const BorderSide(color: Color(0xFF73461A), width: 1.5),
+                              ),
+                            ),
+                            onChanged: (value) {
+                              _personFilter = value;
+                              _filterData();
+                            },
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: SizedBox(
+                          height: 46,
+                          child: TextField(
+                            controller: _filterSupplierCtrl,
+                            style: const TextStyle(fontSize: 13),
+                            decoration: InputDecoration(
+                              labelText: 'Supplier',
+                              labelStyle: const TextStyle(color: Color(0xFF73461A), fontSize: 12),
+                              prefixIcon: const Icon(Icons.business_rounded, color: Color(0xFF73461A), size: 16),
+                              filled: true,
+                              fillColor: Colors.white,
+                              contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10.0),
+                                borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                              ),
+                              enabledBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10.0),
+                                borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                              ),
+                              focusedBorder: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10.0),
+                                borderSide: const BorderSide(color: Color(0xFF73461A), width: 1.5),
+                              ),
+                            ),
+                            onChanged: (value) {
+                              _supplierFilter = value;
+                              _filterData();
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16.0),
+
+            // Content Body Area
+            Expanded(
+              child: RefreshIndicator(
+                onRefresh: fetchData,
+                child: _buildBodyContent(screenSize),
+              ),
             ),
           ],
         ),
-        // bottomNavigationBar: BottomNavigationBar(
-        //   type: BottomNavigationBarType.fixed,
-        //   onTap: (index) {
-        //     setState(() {
-        //       myIndex = index;
-        //     });
-        //     switch (index) {
-        //       case 0:
-        //         Navigator.pushReplacementNamed(context, "/inbound_todo_list");
-        //         break;
-        //       case 1:
-        //         Navigator.pushReplacementNamed(context, "/outbound_todo_list");
-        //         break;
-        //       case 2:
-        //         Navigator.pushReplacementNamed(
-        //             context, "/outbound_pick_todo_list");
-        //         break;
-        //       case 3:
-        //         Navigator.pushReplacementNamed(context, "/outbound_last_check");
-        //         break;
-        //       case 4:
-        //         Navigator.pushReplacementNamed(context, "/stock_location");
-        //         break;
-        //       // case 2:
-        //       //   Navigator.pushNamed(context, "/delivery_status_list");
-        //       //   break;
-        //       // case 3:
-        //       //   Navigator.pushNamed(context, "/expense_list");
-        //       //   break;
-        //     }
-        //   },
-        //   currentIndex: myIndex,
-        //   selectedItemColor: Colors.blue,
-        //   unselectedItemColor: Colors.grey,
-        //   items: const <BottomNavigationBarItem>[
-        //     BottomNavigationBarItem(
-        //       icon: Icon(Icons.list_alt),
-        //       label: 'Inbound To Do List',
-        //     ),
-        //     BottomNavigationBarItem(
-        //       icon: Icon(Icons.list_alt),
-        //       label: 'Outbond To Do List',
-        //     ),
-        //     BottomNavigationBarItem(
-        //       icon: Icon(Icons.list_alt),
-        //       label: 'Outbond Pick To Do List',
-        //     ),
-        //     BottomNavigationBarItem(
-        //       icon: Icon(Icons.list_alt),
-        //       label: 'Outbond Last Check',
-        //     ),
-        //     BottomNavigationBarItem(
-        //       icon: Icon(Icons.list_alt),
-        //       label: 'Stock Location',
-        //     ),
-        //     // BottomNavigationBarItem(
-        //     //   icon: Icon(Icons.delivery_dining),
-        //     //   label: 'Delivery',
-        //     // ),
-        //     // BottomNavigationBarItem(
-        //     //   icon: Icon(Icons.outbond),
-        //     //   label: 'Expense',
-        //     // ),
-        //     // BottomNavigationBarItem(
-        //     //   icon: Icon(Icons.grid_3x3_outlined),
-        //     //   label: 'Stock',
-        //     // ),
-        //   ],
-        // ),
-        // body: FutureBuilder(
-        //     future: getOutbound(),
-        //     builder: (context, snapshot) {
-        //       if (snapshot.hasError) print(snapshot.error);
-        //       return snapshot.hasData
-        //           ? ListView.builder(
-        //               itemCount: snapshot.data.length,
-        //               itemBuilder: (context, index) {
-        //                 List list = snapshot.data;
-        //                 return Container(
-        //                   height: 150,
-        //                   child: GestureDetector(
-        //                     onTap: () async {
-        //                       no_outbound = list[index]['id_do1'];
-        //                       tgl_inbound =
-        //                           list[index]['tgl'] + " " + list[index]['jam'];
+      ),
+    );
+  }
 
-        //                       // list[index]['status_putter'] == 'Y'
-        //                       // ? _showAlertDialog('Info', 'Outbound sudah selesai!')
-        //                       // // _navigateToNextScreen(context);
-        //                       // : await Navigator.of(context).push(MaterialPageRoute(builder: (context) => DetailOutbound(
-        //                       //   ListData: {
-        //                       //               "no_outbound": list[index]['id_do1'],
-        //                       //               "tgl": list[index]['tgl'] + " " + list[index]['jam'],
-        //                       //             },
-        //                       // )));
-        //                       await Navigator.of(context)
-        //                           .push(MaterialPageRoute(
-        //                               builder: (context) => DetailOutboundPick(
-        //                                     ListData: {
-        //                                       "no_outbound": list[index]
-        //                                           ['id_do1'],
-        //                                       "tgl": list[index]['tgl'] +
-        //                                           " " +
-        //                                           list[index]['jam'],
-        //                                       "status": list[index]
-        //                                           ['status_putter'],
-        //                                       "picker_by": list[index]
-        //                                           ['putter_by'],
-        //                                       "time_picker": list[index]
-        //                                           ['date_putter'],
-        //                                       "status_picked": list[index]
-        //                                           ['status_picked'],
-        //                                     },
-        //                                   )));
-        //                       // setState(() {});
-        //                     },
-        //                     child: Card(
-        //                       // color: Colors.green,
-        //                       color: list[index]['status_putter'] == 'Y'
-        //                           ? Colors.greenAccent
-        //                           : Colors.white,
-        //                       elevation: 4,
-        //                       margin: EdgeInsets.all(10.0),
-        //                       child: Row(
-        //                         children: [
-        //                           Expanded(
-        //                             flex: 4,
-        //                             child: Padding(
-        //                               padding: const EdgeInsets.only(left: 10),
-        //                               child: Column(
-        //                                 mainAxisAlignment:
-        //                                     MainAxisAlignment.center,
-        //                                 crossAxisAlignment:
-        //                                     CrossAxisAlignment.start,
-        //                                 children: [
-        //                                   Text("No. Outbound             : " +
-        //                                       list[index]['id_do1']),
-        //                                   Text("Time Outbound          : " +
-        //                                       list[index]['tgl'] +
-        //                                       " " +
-        //                                       list[index]['jam']),
-        //                                   Text("Outbound By              : " +
-        //                                       list[index]['outbound_by']),
-        //                                   Text("Time Picker                : " +
-        //                                       list[index]['date_putter']),
-        //                                   Text(
-        //                                       "Picker By                    : " +
-        //                                           list[index]['putter_by']),
-        //                                 ],
-        //                               ),
-        //                             ),
-        //                           ),
-        //                           // Expanded(
-        //                           //   flex: 6,
-        //                           //   child: Text("Aligned right")
-        //                           // ),
-        //                         ],
-        //                       ),
-        //                     ),
-        //                   ),
-        //                 );
-        //                 // return ListTile(
+  Widget _buildBodyContent(Size screenSize) {
+    if (_isLoading) {
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(
+              valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF73461A)),
+            ),
+            SizedBox(height: 16),
+            Text(
+              "Memuat data Inbound...",
+              style: TextStyle(color: Colors.grey),
+            ),
+          ],
+        ),
+      );
+    }
 
-        //                 //   title: Text(list[index]['sku'] + " (" +  list[index]['barcode'] + ")")
-        //                 // );
-        //               })
-        //           : Center(
-        //               child: CircularProgressIndicator(),
-        //             );
-        //     })
-        // // body:
-        // );
-        body: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: <Widget>[
-                  Text(
-                    'ID: $_id_user',
-                     style: TextStyle(fontSize: 18),
+    if (_hasError) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(height: screenSize.height * 0.15),
+          Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(
+                  Icons.error_outline_rounded,
+                  size: 60,
+                  color: Colors.redAccent,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _errorMessage,
+                  style: const TextStyle(fontSize: 14, color: Colors.redAccent),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF73461A),
                   ),
-                  // Text(
-                  //   'Grup: $_grup',
-                  //   //  style: TextStyle(fontSize: 24),
-                  // ),
-                ],
-              ),
-              const SizedBox(height: 16.0),
-              Row(
-                children: [
-                  // Expanded(
-                  //   child: TextField(
-                  //     controller: _filterDate,
-                  //     decoration: InputDecoration(
-                  //       labelText: 'Filter Date',
-                  //       border: OutlineInputBorder(),
-                  //     ),
-                  //     onTap: () => _selectDate(context),
-                  //     onChanged: (value) {
-                  //       _dateFilter = value;
-                  //       _filterData();
-                  //     },
-                  //   ),
-                  // ),
-                  Expanded(
-                    child: TextField(
-                      controller: _filterDate,
-                      decoration: InputDecoration(
-                        labelText: 'Filter Putter By',
-                        border: OutlineInputBorder(),
+                  onPressed: fetchData,
+                  icon: const Icon(Icons.refresh, color: Colors.white),
+                  label: const Text(
+                    "Coba Lagi",
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    if (_filteredData.isEmpty) {
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: [
+          SizedBox(height: screenSize.height * 0.15),
+          Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.inbox_outlined,
+                  size: 70,
+                  color: Colors.grey.shade400,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  _allData.isEmpty
+                      ? "Belum ada data Inbound To Do"
+                      : "Tidak ada data Inbound yang sesuai filter",
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.grey.shade600,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  "Tarik ke bawah untuk memuat ulang",
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade400),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      itemCount: _filteredData.length,
+      padding: const EdgeInsets.symmetric(vertical: 8.0),
+      itemBuilder: (context, index) {
+        final item = _filteredData[index];
+        final bool isCompleted = (item['status_putter']?.toString() == 'Y');
+        final String noSj = item['id_sj1']?.toString() ?? '';
+        final String tglStr = "${item['tgl'] ?? ''} ${item['jam'] ?? ''}";
+
+        return Card(
+          margin: const EdgeInsets.only(bottom: 12.0),
+          color: Colors.white,
+          elevation: 2,
+          shadowColor: Colors.black.withOpacity(0.04),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: Color(0xFFE6D7C3), width: 1),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      item['no_inbound']?.toString() ?? '',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                        color: Color(0xFF73461A),
                       ),
-                      onChanged: (value) {
-                        _personFilter = value;
-                        _filterData();
-                      },
                     ),
-                  ),
-                  SizedBox(width: 16.0),
-                  Expanded(
-                    child: TextField(
-                      decoration: InputDecoration(
-                        labelText: 'Filter Supplier',
-                        border: OutlineInputBorder(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: isCompleted
+                            ? const Color(0xFFE2F0D9)
+                            : const Color(0xFFFFF2CC),
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                      onChanged: (value) {
-                        _supplierFilter = value;
-                        _filterData();
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              SizedBox(height: 16.0),
-              _allData.isEmpty
-                  ? CircularProgressIndicator()
-                  : Expanded(
-                      child: SingleChildScrollView(
-                        // scrollDirection: Axis.vertical,
-                        child: DataTable(
-                          headingRowColor: WidgetStateColor.resolveWith(
-                              (states) => Colors.lightBlueAccent),
-                          horizontalMargin: 0,
-                          border: TableBorder.all(),
-                          columnSpacing: 0,
-                          columns: [
-                            DataColumn(
-                                label: Expanded(
-                                    child: Text(
-                              'No. Inbound',
-                              textAlign: TextAlign.center,
-                            ))),
-                            DataColumn(
-                                label: Expanded(
-                                    child: Text(
-                              'Date',
-                              textAlign: TextAlign.center,
-                            ))),
-                          ],
-                          rows: _filteredData.map((item) {
-                            return DataRow(cells: [
-                              DataCell(Container(
-                                  width: screenSize.width * 0.4,
-                                  height: 100,
-                                  child: Column(
-                                    children: [
-                                      Expanded(
-                                          child: Text(item['no_inbound'] ?? '',
-                                              textAlign: TextAlign.center)),
-                                      Expanded(
-                                          child: Text(
-                                        item['supplier'] ?? '',
-                                        textAlign: TextAlign.center,
-                                      ))
-                                    ],
-                                  ))),
-                              DataCell(Container(
-                                  width: screenSize.width * 0.5,
-                                  // height: 50,
-                                  child: Column(
-                                    children: [
-                                      Expanded(
-                                          child: Text(
-                                        item['inbound_date'] ?? '',
-                                        textAlign: TextAlign.center,
-                                      )),
-                                      Expanded(
-                                        child: item['status_putter'] == 'Y'
-                                            ? ElevatedButton(
-                                                onPressed: () async {
-                                                  await Navigator.of(context)
-                                                      .push(MaterialPageRoute(
-                                                          builder: (context) =>
-                                                              DetailInbound(
-                                                                ListData: {
-                                                                  "no_inbound":
-                                                                      item[
-                                                                          'id_sj1'],
-                                                                  "tgl": item[
-                                                                          'tgl'] +
-                                                                      " " +
-                                                                      item[
-                                                                          'jam'],
-                                                                  "status_putter":
-                                                                      item[
-                                                                          'status_putter'],
-                                                                  "putter_by": item[
-                                                                      'putter_by'],
-                                                                  "date_putter":
-                                                                      item[
-                                                                          'date_putter'],
-                                                                },
-                                                              )));
-                                                  setState(() {});
-                                                },
-                                                style: ElevatedButton.styleFrom(
-                                                  backgroundColor: Colors
-                                                      .blue, // Background color
-                                                  // shape:
-                                                  //     CircleBorder(), // Make the button circular
-                                                ),
-                                                // child: Icon(
-                                                //   Icons.remove_red_eye,
-                                                //   color: Colors.white,
-                                                // ),
-                                                child: Text(
-                                                  'Detail',
-                                                  style: TextStyle(
-                                                      color: Colors.white),
-                                                ),
-                                              )
-                                            : ElevatedButton(
-                                                onPressed: () async {
-                                                  await Navigator.of(context)
-                                                      .push(MaterialPageRoute(
-                                                          builder: (context) =>
-                                                              DetailInbound(
-                                                                ListData: {
-                                                                  "no_inbound":
-                                                                      item[
-                                                                          'id_sj1'],
-                                                                  "tgl": item[
-                                                                          'tgl'] +
-                                                                      " " +
-                                                                      item[
-                                                                          'jam'],
-                                                                  "status": item[
-                                                                      'status_putter'],
-                                                                },
-                                                              )));
-                                                },
-                                                style: ElevatedButton.styleFrom(
-                                                  backgroundColor: Colors
-                                                      .green, // Background color
-                                                  // shape:
-                                                  //     CircleBorder(), // Make the button circular
-                                                ),
-                                                // child: Icon(
-                                                //   Icons.edit,
-                                                //   color: Colors.white,
-                                                // ),
-                                                child: Text(
-                                                  'Proses',
-                                                  style: TextStyle(
-                                                      color: Colors.white),
-                                                ),
-                                              ),
-                                      ),
-                                      const SizedBox(height: 8.0)
-                                    ],
-                                  ))),
-                              // DataCell(Container(
-                              //     width: 100, child: Text(item['supplier'] ?? ''))),
-                              // DataCell(
-                              //   item['status_putter'] == 'Y'
-                              //       ? ElevatedButton(
-                              //           onPressed: () async {
-                              //             await Navigator.of(context).push(
-                              //                 MaterialPageRoute(
-                              //                     builder: (context) =>
-                              //                         DetailInbound(
-                              //                           ListData: {
-                              //                             "no_inbound":
-                              //                                 item['id_sj1'],
-                              //                             "tgl": item['tgl'] +
-                              //                                 " " +
-                              //                                 item['jam'],
-                              //                             "status_putter":
-                              //                                 item['status_putter'],
-                              //                             "putter_by":
-                              //                                 item['putter_by'],
-                              //                             "date_putter":
-                              //                                 item['date_putter'],
-                              //                           },
-                              //                         )));
-                              //             setState(() {});
-                              //           },
-                              //           style: ElevatedButton.styleFrom(
-                              //             backgroundColor:
-                              //                 Colors.blue, // Background color
-                              //             shape:
-                              //                 CircleBorder(), // Make the button circular
-                              //           ),
-                              //           child: Icon(
-                              //             Icons.remove_red_eye,
-                              //             color: Colors.white,
-                              //           ),
-                              //         )
-                              //       : ElevatedButton(
-                              //           onPressed: () async {
-                              //             await Navigator.of(context).push(
-                              //                 MaterialPageRoute(
-                              //                     builder: (context) =>
-                              //                         DetailInbound(
-                              //                           ListData: {
-                              //                             "no_inbound":
-                              //                                 item['id_sj1'],
-                              //                             "tgl": item['tgl'] +
-                              //                                 " " +
-                              //                                 item['jam'],
-                              //                             "status":
-                              //                                 item['status_putter'],
-                              //                           },
-                              //                         )));
-                              //           },
-                              //           style: ElevatedButton.styleFrom(
-                              //             backgroundColor:
-                              //                 Colors.orange, // Background color
-                              //             shape:
-                              //                 CircleBorder(), // Make the button circular
-                              //           ),
-                              //           child: Icon(
-                              //             Icons.edit,
-                              //             color: Colors.white,
-                              //           ),
-                              //         ),
-                              // ),
-                            ]);
-                          }).toList(),
+                      child: Text(
+                        isCompleted ? 'Completed' : 'Pending',
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: isCompleted
+                              ? const Color(0xFF385723)
+                              : const Color(0xFF7F6000),
                         ),
                       ),
                     ),
-            ],
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const Icon(Icons.business_rounded, color: Colors.grey, size: 16),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        item['supplier']?.toString() ?? '',
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: Colors.grey.shade800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(Icons.calendar_month_rounded, color: Colors.grey, size: 16),
+                    const SizedBox(width: 8),
+                    Text(
+                      item['inbound_date']?.toString() ?? '',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                  ],
+                ),
+                if (isCompleted && item['putter_by'] != null && item['putter_by'] != '') ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      const Icon(Icons.person_rounded, color: Colors.grey, size: 16),
+                      const SizedBox(width: 8),
+                      Text(
+                        "Putter: ${item['putter_by']}",
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 14),
+                const Divider(color: Color(0xFFE6D7C3), height: 1),
+                const SizedBox(height: 12),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    ElevatedButton(
+                      onPressed: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (context) => DetailInbound(
+                              ListData: isCompleted
+                                  ? {
+                                      "no_inbound": noSj,
+                                      "tgl": tglStr,
+                                      "status_putter": item['status_putter']?.toString() ?? '',
+                                      "putter_by": item['putter_by']?.toString() ?? '',
+                                      "date_putter": item['date_putter']?.toString() ?? '',
+                                    }
+                                  : {
+                                      "no_inbound": noSj,
+                                      "tgl": tglStr,
+                                      "status": item['status_putter']?.toString() ?? '',
+                                    },
+                            ),
+                          ),
+                        );
+                        fetchData();
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: isCompleted
+                            ? const Color(0xFF73461A)
+                            : const Color(0xFFCA9B68),
+                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        elevation: 1,
+                      ),
+                      child: Text(
+                        isCompleted ? 'Detail' : 'Proses',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ));
+        );
+      },
+    );
   }
 }
+

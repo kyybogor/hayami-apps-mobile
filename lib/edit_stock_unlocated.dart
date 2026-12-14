@@ -3,10 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
 import 'inbound_todo_list.dart';
 import 'detail_inbound.dart';
-import 'package:flutter_barcode_scanner/flutter_barcode_scanner.dart';
+import 'package:flutter_barcode_scanner_plus/flutter_barcode_scanner_plus.dart';
 
 class EditStockUnlocated extends StatefulWidget {
   final Map ListData;
@@ -18,6 +19,16 @@ class EditStockUnlocated extends StatefulWidget {
 
 class _EditStockUnlocatedState extends State<EditStockUnlocated> {
   final formkey = GlobalKey<FormState>();
+
+  String? _id_user, _grup;
+
+  Future<void> _loadUserData() async {
+    SharedPreferences prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _id_user = prefs.getString('id_user');
+      _grup = prefs.getString('grup');
+    });
+  }
 
   FocusNode? _textFieldFocusNode;
   FocusNode _focusNode = FocusNode();
@@ -39,6 +50,7 @@ class _EditStockUnlocatedState extends State<EditStockUnlocated> {
   @override
   void initState() {
     getQtyLocated();
+    _loadUserData();
     super.initState();
     // _textFieldFocusNode = FocusNode();
     // Memfokuskan TextFormField saat inisialisasi
@@ -81,10 +93,8 @@ class _EditStockUnlocatedState extends State<EditStockUnlocated> {
   String get_pcs = "";
 
   Future getQtyLocated() async {
-    final uri = Uri.http(
-        'hayami.id',
-        '/apps/erp/api-hayami-dev/get_qty_located.php',
-        {"sku": widget.ListData['sku'], "located": widget.ListData['located']});
+    final uri = Uri.parse(
+        'https://hayami.id/apps/erp/api-hayami/get_qty_located.php?sku=${widget.ListData['sku']}&located=${widget.ListData['located']}');
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
 
@@ -107,23 +117,34 @@ class _EditStockUnlocatedState extends State<EditStockUnlocated> {
       _isButtonDisabled = true; // Menonaktifkan tombol
     });
 
-    final response = await http.post(
-        Uri.parse(
-            "https://hayami.id/apps/erp/api-hayami-dev/edit_stock_unlocated.php"),
-        body: {
-          'sku': sku.text,
-          'located': located.text,
-          'qty': qty.text,
-          'lokasi_tujuan': lokasi_tujuan.text,
-          'qty_tujuan': qty_tujuan.text,
-          'pcs_tujuan': pcs_tujuan.text,
-        });
-    if (response.statusCode == 200) {
-      print(response.body);
+    try {
+      final response = await http.post(
+          Uri.parse(
+              "https://hayami.id/apps/erp/api-hayami/edit_stock_unlocated.php"),
+          body: {
+            'sku': sku.text,
+            'located': located.text,
+            'qty': qty.text,
+            'lokasi_tujuan': lokasi_tujuan.text,
+            'qty_tujuan': qty_tujuan.text,
+            'pcs_tujuan': pcs_tujuan.text,
+            'user': _id_user ?? '',
+          });
       setState(() {
         _isButtonDisabled = false; // Menonaktifkan tombol
       });
-      return true;
+      if (response.statusCode == 200) {
+        print(response.body);
+        final res = json.decode(response.body);
+        if (res['pesan'] == 'Sukses') {
+          return true;
+        }
+      }
+    } catch (e) {
+      print(e);
+      setState(() {
+        _isButtonDisabled = false;
+      });
     }
 
     return false;
@@ -138,7 +159,7 @@ class _EditStockUnlocatedState extends State<EditStockUnlocated> {
 
   // Future getresultbarcode() async {
 
-  //   final uri = Uri.http('hayami.id', '/apps/erp/api-hayami-dev/get_results_barcode.php', {"code" : code} );
+  //   final uri = Uri.http('hayami.id/apps/erp', '/api-hayami/get_results_barcode.php', {"code" : code} );
   //   final response = await http.get(uri,headers: {"Access-Control-Allow-Origin": "*"});
 
   //   if (response.statusCode == 200) {

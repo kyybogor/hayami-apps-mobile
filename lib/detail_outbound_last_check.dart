@@ -9,7 +9,7 @@ import 'main.dart';
 import 'inbound_todo_list.dart';
 import 'edit_product.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter_barcode_scanner/flutter_barcode_scanner.dart';
+import 'package:flutter_barcode_scanner_plus/flutter_barcode_scanner_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class DetailOutboundLastCheck extends StatefulWidget {
@@ -81,7 +81,7 @@ class _DetailOutboundLastCheckState extends State<DetailOutboundLastCheck> {
       _isButtonDisabled = true; // Menonaktifkan tombol
     });
 
-    var url = 'https://hayami.id/apps/erp/api-hayami-dev/checking_outbound.php';
+    var url = 'https://hayami.id/apps/erp/api-hayami/checking_outbound.php';
     final response = await http.post(Uri.parse(url), body: {
       'no_outbound': widget.ListData['no_outbound'],
       'checking_by': _id_user
@@ -124,7 +124,7 @@ class _DetailOutboundLastCheckState extends State<DetailOutboundLastCheck> {
       _isButtonDisabled2 = true; // Menonaktifkan tombol
     });
 
-    var url = 'https://hayami.id/apps/erp/api-hayami-dev/check_qty_outbound.php';
+    var url = 'https://hayami.id/apps/erp/api-hayami/check_qty_outbound.php';
     final response = await http.post(Uri.parse(url), body: {
       'no_outbound': widget.ListData['no_outbound'],
       'code': code,
@@ -154,8 +154,8 @@ class _DetailOutboundLastCheckState extends State<DetailOutboundLastCheck> {
 
   Future<List<dynamic>> getProductOutbound() async {
     final uri = Uri.http(
-        'hayami.id',
-        '/apps/erp/api-hayami-dev/get_products_outbound.php',
+        'hayami.id/apps/erp',
+        '/api-hayami/get_products_outbound.php',
         {"no_outbound": widget.ListData['no_outbound']});
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});

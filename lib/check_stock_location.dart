@@ -1,22 +1,15 @@
 import 'dart:convert';
 import 'dart:typed_data';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter_barcode_scanner_plus/flutter_barcode_scanner_plus.dart';
 import 'package:hayami_apps/edit_stock_location.dart';
-import 'package:hayami_apps/outbound_todo_list.dart';
+
 import 'package:http/http.dart' as http;
-import 'main.dart';
-import 'edit_product.dart';
-import 'inbound_todo_list.dart';
-import 'detail_inbound.dart';
-import 'detail_outbound.dart';
-import 'package:flutter_barcode_scanner/flutter_barcode_scanner.dart';
-import 'package:printing/printing.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
 
 class CheckStockLocation extends StatefulWidget {
   const CheckStockLocation({super.key});
@@ -45,44 +38,50 @@ class _CheckStockLocationState extends State<CheckStockLocation> {
   var no_outbound = "";
   var tgl_inbound = "";
 
-  // var code = "";
-
   String code = "";
   String getcode = "";
 
   Future scanbarcode() async {
     getcode = await FlutterBarcodeScanner.scanBarcode(
         "#009922", "CANCEL", true, ScanMode.DEFAULT);
-    setState(() {
-      code = getcode;
-    });
+    if (getcode != "-1" && getcode.isNotEmpty) {
+      setState(() {
+        code = getcode;
+      });
+    }
   }
 
   void _onTextChanged(String ambil_code) async {
+    String cleanCode = ambil_code.trim();
+    if (cleanCode.length < 6) return;
+
     setState(() {
-      code = ambil_code;
+      code = cleanCode;
       print("code : " + code);
-      // scan_zebra.text = "";
     });
     _focusNode.unfocus();
   }
 
   Future getStockLocated() async {
-    final uri = Uri.http('hayami.id',
-        '/apps/erp/api-hayami-dev/get_stock_located.php', {"code": code});
+    final uri = Uri.parse(
+        'https://hayami.id/apps/erp/api-hayami/get_stock_located.php?code=$code');
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
 
     if (response.statusCode == 200) {
-      return json.decode(response.body);
+      final List<dynamic> data = json.decode(response.body);
+      return data.where((item) {
+        final pcs = double.tryParse((item['pcs'] ?? item['qty_pcs'] ?? '0').toString()) ?? 0.0;
+        return pcs > 0;
+      }).toList();
     } else {
       throw Exception('Failed to load data');
     }
   }
 
   Future getStockUnlocated() async {
-    final uri = Uri.http('hayami.id',
-        '/apps/erp/api-hayami-dev/get_stock_unlocated.php', {"code": code});
+    final uri = Uri.parse(
+        'https://hayami.id/apps/erp/api-hayami/get_stock_unlocated.php?code=$code');
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
 
@@ -100,36 +99,22 @@ class _CheckStockLocationState extends State<CheckStockLocation> {
     getStockLocated();
     getStockUnlocated();
     super.initState();
-    // _textFieldFocusNode = FocusNode();
-    // WidgetsBinding.instance.addPostFrameCallback((_) {
-    //   FocusScope.of(context).requestFocus(_textFieldFocusNode);
-    // });
   }
-
-  // List<Widget> widgetList = const [
-  //   InboundTodoList(),
-  //   OutboundTodoList(),
-  //   // Center(
-  //   //   child: Text("Inbound List"),
-  //   // ),
-  //   // Center(
-  //   //   child: Text("Stock"),
-  //   // ),
-  // ];
 
   void _showAlertDialog(String title, String message) {
     showDialog(
       context: context,
       builder: (BuildContext context) {
         return AlertDialog(
-          title: Text(title),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(title, style: const TextStyle(color: Color(0xFF73461A), fontWeight: FontWeight.bold)),
           content: Text(message),
           actions: <Widget>[
             TextButton(
               onPressed: () {
                 Navigator.of(context).pop();
               },
-              child: Text('OK'),
+              child: const Text('OK', style: TextStyle(color: Color(0xFF73461A), fontWeight: FontWeight.bold)),
             ),
           ],
         );
@@ -138,21 +123,21 @@ class _CheckStockLocationState extends State<CheckStockLocation> {
   }
 
   void _logout(BuildContext context) {
-    // Implementasikan logika logout Anda di sini, misalnya membersihkan sesi
-    // Anda mungkin ingin menghapus token atau status pengguna dari penyimpanan lokal
-    // Setelah itu, navigasikan pengguna kembali ke layar login
-
     Navigator.pushReplacementNamed(context, '/login');
   }
 
   Future<void> _printScreen() async {
-    final uri = Uri.http('hayami.id',
-        '/apps/erp/api-hayami-dev/get_stock_located.php', {"code": code});
+    final uri = Uri.parse(
+        'https://hayami.id/apps/erp/api-hayami/get_stock_located.php?code=$code');
     final response =
         await http.get(uri, headers: {"Access-Control-Allow-Origin": "*"});
 
     if (response.statusCode == 200) {
-      final List<dynamic> data = json.decode(response.body);
+      final List<dynamic> rawData = json.decode(response.body);
+      final List<dynamic> data = rawData.where((item) {
+        final pcs = double.tryParse((item['pcs'] ?? item['qty_pcs'] ?? '0').toString()) ?? 0.0;
+        return pcs > 0;
+      }).toList();
 
       await Printing.layoutPdf(
         onLayout: (PdfPageFormat format) async {
@@ -167,7 +152,7 @@ class _CheckStockLocationState extends State<CheckStockLocation> {
                     return pw.Container(
                       margin: const pw.EdgeInsets.all(10),
                       child: pw.Text(
-                        'SKU: ${data[index]['sku']}\n\Location: ${data[index]['located']}\n\Qty: ${data[index]['lusin']} Lusin ${data[index]['pcs']} Pcs',
+                        'SKU: ${data[index]['sku']}\nLocation: ${data[index]['located']}\nQty: ${data[index]['pcs'] ?? data[index]['qty_pcs'] ?? '0'} PCS',
                         style: pw.TextStyle(fontSize: 12),
                       ),
                     );
@@ -180,8 +165,6 @@ class _CheckStockLocationState extends State<CheckStockLocation> {
           return pdf.save();
         },
       );
-
-      // return json.decode(response.body);
     } else {
       throw Exception('Failed to load data');
     }
@@ -190,12 +173,29 @@ class _CheckStockLocationState extends State<CheckStockLocation> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFFAF7F2),
       appBar: AppBar(
-        // backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        title: Text("Check Stock Location"),
+        title: const Text(
+          "Cek Stok Lokasi",
+          style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: const Color(0xFF73461A),
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
         actions: <Widget>[
           IconButton(
-            icon: Icon(Icons.logout),
+            icon: const Icon(Icons.print_rounded, color: Colors.white),
+            tooltip: 'Print PDF',
+            onPressed: () {
+              _printScreen();
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.logout_rounded, color: Colors.white),
+            tooltip: 'Logout',
             onPressed: () {
               _logout(context);
             },
@@ -204,197 +204,241 @@ class _CheckStockLocationState extends State<CheckStockLocation> {
       ),
       body: Column(
         children: [
+          // Scanner Input Card
           Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    children: [
-                      TextFormField(
-                        focusNode: _focusNode,
-                        controller: scan_zebra,
-                        onChanged: _onTextChanged,
-                        decoration: InputDecoration(
-                            suffixIcon: scan_zebra.text.isNotEmpty
-                                ? IconButton(
-                                    icon: Icon(Icons.clear),
-                                    onPressed: () {
-                                      // Membersihkan teks di TextFormField
-                                      scan_zebra.clear();
-                                      Navigator.pushNamed(
-                                          context, "/check_stock_location");
-                                    },
-                                  )
-                                : null,
-                            filled: true,
-                            fillColor: Colors.yellow,
-                            hintText: 'Tap & Scan Disini!',
-                            // labelText: "Scan Disini!",
-                            border: OutlineInputBorder(
-                              borderRadius:
-                                  BorderRadius.all(Radius.circular(10.0)),
-                            )),
-                      ),
-                      ElevatedButton(
-                        onPressed: () {
-                          _printScreen();
-                        },
-                        child: Text('Print'),
-                        style: ElevatedButton.styleFrom(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius
-                                .circular(50), // Membuat tombol berbentuk kotak
-                          ),
-                          foregroundColor: Colors.white,
-                          backgroundColor: Colors.blue, // Text color
-                          minimumSize: Size(30, 30)),
-                      ),
-                    ],
+            padding: const EdgeInsets.all(16.0),
+            child: Container(
+              padding: const EdgeInsets.all(16.0),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 10,
+                    offset: const Offset(0, 4),
                   ),
-                ),
-              ],
+                ],
+              ),
+              child: Column(
+                children: [
+                  TextFormField(
+                    focusNode: _focusNode,
+                    controller: scan_zebra,
+                    onChanged: _onTextChanged,
+                    decoration: InputDecoration(
+                      hintText: 'Tap & Scan Disini!',
+                      hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
+                      prefixIcon: const Icon(Icons.qr_code_scanner_rounded, color: Color(0xFF73461A)),
+                      suffixIcon: scan_zebra.text.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear_rounded, color: Colors.grey),
+                              onPressed: () {
+                                scan_zebra.clear();
+                                setState(() {
+                                  code = "";
+                                });
+                              },
+                            )
+                          : null,
+                      filled: true,
+                      fillColor: const Color(0xFFFAF3EB),
+                      contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12.0),
+                        borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12.0),
+                        borderSide: const BorderSide(color: Color(0xFFE6D7C3)),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12.0),
+                        borderSide: const BorderSide(color: Color(0xFF73461A), width: 2),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-          // const Text(
-          //   "LOCATED",
-          //   style: TextStyle(fontSize: 18.0, fontWeight: FontWeight.bold),
-          // ),
+
+          // FutureBuilder Results List
           Flexible(
-            // fit: FlexFit.tight,
             child: FutureBuilder(
-                future: getStockLocated(),
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) print(snapshot.error);
-                  return snapshot.hasData
-                      ? Column(
+              future: getStockLocated(),
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  print(snapshot.error);
+                  return Center(
+                    child: Text(
+                      'Terjadi kesalahan memuat data',
+                      style: TextStyle(color: Colors.grey.shade600),
+                    ),
+                  );
+                }
+
+                if (!snapshot.hasData) {
+                  return const Center(
+                    child: CircularProgressIndicator(color: Color(0xFF73461A)),
+                  );
+                }
+
+                List list = snapshot.data as List;
+                if (list.isEmpty) {
+                  return Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.inventory_2_outlined, size: 64, color: Colors.grey.shade300),
+                        const SizedBox(height: 12),
+                        Text(
+                          code.isEmpty
+                              ? "Silakan pindai barcode barang atau rak"
+                              : "Stok tidak ditemukan untuk '$code'",
+                          style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                return ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                  itemCount: list.length,
+                  itemBuilder: (context, index) {
+                    var item = list[index];
+                    bool isUnlocated = item['located'] == 'UNLOCATED';
+
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 12.0),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.03),
+                            blurRadius: 8,
+                            offset: const Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16.0),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Expanded(
-                              child: ListView.builder(
-                                  // physics: NeverScrollableScrollPhysics(),
-                                  itemCount: snapshot.data.length,
-                                  itemBuilder: (context, index) {
-                                    List list = snapshot.data;
-                                    return Card(
-                                      // color: Colors.green,
-                                      color: Colors.white,
-                                      elevation: 4,
-                                      margin: EdgeInsets.all(10.0),
-                                      child: Row(
-                                        children: [
-                                          Expanded(
-                                            flex: 4,
-                                            child: Padding(
-                                              padding: const EdgeInsets.only(
-                                                  left: 10),
-                                              child: Column(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment.center,
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  Text(
-                                                      "SKU                  : " +
-                                                          list[index]['sku']),
-                                                  (list[index]['located'] ==
-                                                          'UNLOCATED')
-                                                      ? Text(
-                                                          "Location           : " +
-                                                              list[index]
-                                                                  ['located'],
-                                                          style: TextStyle(
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .bold))
-                                                      : Text(
-                                                          "Location ${index + 1}       : " +
-                                                              list[index]
-                                                                  ['located']),
-                                                  Text(
-                                                      "Qty                    : " +
-                                                          list[index]['lusin'] +
-                                                          " Lusin " +
-                                                          list[index]['pcs'] +
-                                                          " Pcs"),
-                                                ],
-                                              ),
-                                            ),
-                                          ),
-                                        ],
+                            // Location Tag Header
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: isUnlocated
+                                        ? const Color(0xFFFFEBEE)
+                                        : const Color(0xFFFAF3EB),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: isUnlocated
+                                          ? const Color(0xFFFFCDD2)
+                                          : const Color(0xFFE6D7C3),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        isUnlocated
+                                            ? Icons.warning_amber_rounded
+                                            : Icons.location_on_outlined,
+                                        size: 14,
+                                        color: isUnlocated
+                                            ? Colors.red.shade700
+                                            : const Color(0xFF73461A),
                                       ),
-                                    );
-                                  }),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        item['located'] ?? '-',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                          color: isUnlocated
+                                              ? Colors.red.shade700
+                                              : const Color(0xFF73461A),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  "Item #${index + 1}",
+                                  style: TextStyle(fontSize: 11, color: Colors.grey.shade500),
+                                ),
+                              ],
+                            ),
+                            const Divider(height: 20, color: Color(0xFFF0E5D8)),
+
+                            // SKU Info
+                            _buildInfoRow(
+                              "SKU",
+                              item['sku'] ?? '-',
+                              isBold: true,
+                            ),
+                            const SizedBox(height: 8),
+
+                            // Quantity Info (Lusin & PCS)
+                            _buildInfoRow(
+                              "Jumlah Stok",
+                              "${item['pcs'] ?? item['qty_pcs'] ?? '0'} PCS",
+                              valueColor: const Color(0xFFCA9B68),
+                              isBold: true,
                             ),
                           ],
-                        )
-                      : Center(
-                          child: CircularProgressIndicator(),
-                        );
-                }),
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
           ),
-          // ),
-          // const SizedBox(height: 16.0),
-          // const Text(
-          //   "UNLOCATED",
-          //   style: TextStyle(fontSize: 18.0, fontWeight: FontWeight.bold),
-          // ),
-          //  Flexible(
-          //    child: FutureBuilder(
-          //         future: getStockUnlocated(),
-          //         builder: (context, snapshot) {
-          //           if (snapshot.hasError) print(snapshot.error);
-          //           return snapshot.hasData
-          //               ? ListView.builder(
-          //                   itemCount: snapshot.data.length,
-          //                   itemBuilder: (context, index) {
-          //                     List list = snapshot.data;
-          //                     return Card(
-          //                       color: Color.fromARGB(255, 255, 143, 143),
-          //                       // color: Colors.white,
-          //                       elevation: 4,
-          //                       margin: EdgeInsets.all(10.0),
-          //                       child: Row(
-          //                         children: [
-          //                           Expanded(
-          //                             flex: 4,
-          //                             child: Padding(
-          //                               padding: const EdgeInsets.only(left: 10),
-          //                               child: Column(
-          //                                 mainAxisAlignment:
-          //                                     MainAxisAlignment.center,
-          //                                 crossAxisAlignment:
-          //                                     CrossAxisAlignment.start,
-          //                                 children: [
-          //                                   Text("SKU                   : " +
-          //                                       list[index]['sku']),
-          //                                   Text("Qty Unlocated   : " +
-          //                                       list[index]['lusin'] +
-          //                                       " Lusin " +
-          //                                       list[index]['pcs'] +
-          //                                       " Pcs "),
-          //                                 ],
-          //                               ),
-          //                             ),
-          //                           ),
-          //                         ],
-          //                       ),
-          //                     );
-          //                   })
-          //               : Center(
-          //                   child: CircularProgressIndicator(),
-          //                 );
-          //         }),
-          //  ),
-          // ),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: scanbarcode,
-        icon: Icon(Icons.qr_code_scanner),
-        label: Text('Scan'),
-        backgroundColor: Colors.yellow,
+        icon: const Icon(Icons.qr_code_scanner_rounded, color: Colors.white),
+        label: const Text('Scan Camera', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+        backgroundColor: const Color(0xFFCA9B68),
+        elevation: 3,
       ),
-      // body:
+    );
+  }
+
+  Widget _buildInfoRow(String label, String value,
+      {bool isBold = false, Color? valueColor}) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 90,
+          child: Text(
+            label,
+            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+          ),
+        ),
+        const Text(": ", style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+        Expanded(
+          child: Text(
+            value,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+              color: valueColor ?? Colors.black87,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
